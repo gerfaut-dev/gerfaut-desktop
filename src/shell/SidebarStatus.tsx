@@ -15,7 +15,7 @@ import { useTorActivity, useTotalBalance } from "../state/queries";
 import { useUi } from "../state/store";
 
 /** What the Tor row says: a short label, and the sentence behind it. */
-export function torLine(activity: TorActivity): {
+function torLine(activity: TorActivity): {
   label: string;
   detail: string;
 } {
@@ -134,20 +134,32 @@ export function AllWallets({
   network: Network;
   walletCount: number;
 }) {
-  const total = useTotalBalance(network, walletCount > 0).data;
-  const masked = useUi((state) => state.masked);
-  if (walletCount === 0) return null;
+  const query = useTotalBalance(network, walletCount > 0);
+  const total = query.data;
+  const { masked, fiatEnabled } = useUi();
+  // No wallet, or a total the core could not give: nothing, as on
+  // Android, rather than a sum it does not vouch for.
+  if (walletCount === 0 || (query.isError && total === undefined)) return null;
   // Nothing read yet, or no wallet synced: the zero of the vault is no
   // answer, and the line shows the dash instead; a hidden amount stays
   // hidden either way.
   const known = total !== undefined && total.unsynced < total.wallets;
   return (
     <div data-all-wallets className="selectable flex flex-col px-6 pb-3">
-      <span className="font-ui text-[11px] text-muted">All wallets</span>
+      <span className="font-ui text-xs text-muted">All wallets</span>
       {known ? (
         <AllWalletsFigure total={total} />
       ) : (
-        <Figure text={masked ? MASKED : UNKNOWN} />
+        <>
+          <Figure text={masked ? MASKED : UNKNOWN} />
+          {/* The room of the fiat line, so the rail does not move when
+            the figure lands. */}
+          {fiatEnabled && !masked && (
+            <span aria-hidden className="invisible text-xs">
+              &nbsp;
+            </span>
+          )}
+        </>
       )}
     </div>
   );
@@ -162,9 +174,9 @@ function AllWalletsFigure({ total }: { total: TotalBalance }) {
   return (
     <>
       <Figure text={masked ? MASKED : formatAmount(total.total_sats, unit)} />
-      {fiat && <span className="tabular text-[11px] text-muted">{fiat}</span>}
+      {fiat && <span className="tabular text-xs text-muted">{fiat}</span>}
       {behind > 0 && (
-        <span className="font-ui text-[11px] text-muted">
+        <span className="font-ui text-xs text-muted">
           {behind === 1
             ? "1 wallet not synced yet"
             : `${behind} wallets not synced yet`}
