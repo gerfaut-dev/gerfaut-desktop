@@ -104,7 +104,7 @@ export function TorRow({ collapsed }: { collapsed: boolean }) {
         aria-describedby={detailId}
         className={clsx(
           "flex w-full cursor-pointer items-center rounded-md text-left font-ui text-sm font-medium",
-          "transition-colors duration-150 hover:bg-sunken/60 hover:text-text",
+          "transition-colors hover:bg-sunken/60 hover:text-text",
           activity.state === "failed" ? "text-pending" : "text-muted",
           collapsed ? "h-10 justify-center" : "gap-2.5 px-3 py-2",
         )}
