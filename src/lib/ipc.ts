@@ -93,6 +93,17 @@ export interface BalanceSnapshot {
   pending_net_sats: number | null;
 }
 
+/** What the wallets of one network hold together, mirroring
+    `TotalBalance` in gerfaut-core: every coin counted once, even when
+    two wallets watch it. */
+export interface TotalBalance {
+  network: Network;
+  total_sats: number;
+  wallets: number;
+  /** Wallets never synced, which add nothing yet. */
+  unsynced: number;
+}
+
 export interface SyncStamp {
   at: number;
   tip_height: number;
@@ -535,6 +546,19 @@ export interface TorStatus {
       address and the core looked; null when there is nothing to say. */
   system_socks_owner: LoopbackOwner | null;
 }
+
+/** Whether the connections of the active network go through Tor right
+    now, mirroring `TorActivity` in gerfaut-core: read from the
+    transport, never from the settings alone. */
+export type TorActivity =
+  /** Its backend is reached directly: nothing needs Tor. */
+  | { state: "off" }
+  /** Tor is needed, and nothing has tried it yet. */
+  | { state: "standby" }
+  /** The built-in client starting (its percent), or a route resolving. */
+  | { state: "connecting"; percent: number | null }
+  | { state: "on"; via: TorVia }
+  | { state: "failed"; error: string };
 
 export type LockKind = "pin" | "password";
 
@@ -1261,6 +1285,7 @@ export const ipc = {
     invoke<WalletMeta>("add_wallet", { name, parsed, network }),
   listWallets: (network?: Network) =>
     invoke<WalletMeta[]>("list_wallets", { network: network ?? null }),
+  totalBalance: (network: Network) => invoke<TotalBalance>("total_balance", { network }),
   walletSnapshot: (id: string) => invoke<WalletSnapshot>("wallet_snapshot", { id }),
   txDetail: (id: string, txid: string) => invoke<TxDetail>("tx_detail", { id, txid }),
   utxos: (id: string) => invoke<UtxoInfo[]>("utxos", { id }),
@@ -1370,6 +1395,7 @@ export const ipc = {
   importBackup: (source: string, password: string, choices: ImportChoices) =>
     invoke<ImportReport>("import_backup", { source, password, choices }),
   torStatus: () => invoke<TorStatus>("tor_status"),
+  torActivity: () => invoke<TorActivity>("tor_activity"),
   setTorSettings: (settings: TorSettings) => invoke<void>("set_tor_settings", { settings }),
   torConnect: () => invoke<TorRoute>("tor_connect"),
 };
