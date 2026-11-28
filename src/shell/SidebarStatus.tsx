@@ -1,5 +1,12 @@
 import { clsx } from "clsx";
-import { LoaderCircle } from "lucide-react";
+import {
+  LoaderCircle,
+  type LucideIcon,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
+} from "lucide-react";
 import { useId } from "react";
 import { useFiatValue } from "../components/Amount";
 import { MASKED, UNKNOWN, formatAmount } from "../lib/format";
@@ -44,32 +51,34 @@ export function torLine(activity: TorActivity): {
   }
 }
 
-/** The mark before the label: a filled dot when Tor carries the
-    connections or failed to, a ring when it carries none, the turning
-    loader while it connects. The words say the state; the mark only
-    lets the eye find it. */
+/** The mark before the label, one shape per state as on Android: the
+    shield checked while Tor carries the connections, struck through
+    when it carries none, bare while it waits for a sync, marked when it
+    failed, the turning loader while it connects. Amber, not red, for
+    the failure: red is the chain's. */
+const TOR_MARKS: Record<
+  TorActivity["state"],
+  { icon: LucideIcon; tone: string }
+> = {
+  on: { icon: ShieldCheck, tone: "text-confirmed" },
+  off: { icon: ShieldOff, tone: "" },
+  standby: { icon: Shield, tone: "" },
+  connecting: {
+    icon: LoaderCircle,
+    tone: "text-pending motion-safe:animate-spin",
+  },
+  failed: { icon: ShieldAlert, tone: "text-pending" },
+};
+
 function TorMark({ activity }: { activity: TorActivity }) {
-  if (activity.state === "connecting") {
-    return (
-      <LoaderCircle
-        size={16}
-        strokeWidth={1.5}
-        aria-hidden
-        className="text-pending motion-safe:animate-spin"
-      />
-    );
-  }
+  const { icon: Icon, tone } = TOR_MARKS[activity.state];
   return (
-    <span
+    <Icon
+      size={18}
+      strokeWidth={1.5}
       aria-hidden
       data-tor-mark={activity.state}
-      className={clsx(
-        "block size-2 rounded-full",
-        activity.state === "on" && "bg-confirmed",
-        activity.state === "failed" && "bg-alert",
-        (activity.state === "off" || activity.state === "standby") &&
-          "border border-muted",
-      )}
+      className={clsx("shrink-0", tone)}
     />
   );
 }
@@ -96,7 +105,7 @@ export function TorRow({ collapsed }: { collapsed: boolean }) {
         className={clsx(
           "flex w-full cursor-pointer items-center rounded-md text-left font-ui text-sm font-medium",
           "transition-colors duration-150 hover:bg-sunken/60 hover:text-text",
-          activity.state === "failed" ? "text-alert" : "text-muted",
+          activity.state === "failed" ? "text-pending" : "text-muted",
           collapsed ? "h-10 justify-center" : "gap-2.5 px-3 py-2",
         )}
       >

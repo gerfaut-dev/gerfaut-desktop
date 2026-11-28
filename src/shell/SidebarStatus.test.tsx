@@ -118,6 +118,25 @@ describe("the Tor row", () => {
     });
   }
 
+  it("draws each state in a shape of its own, never in the chain's red", async () => {
+    const shapes = new Set<string>();
+    for (const [activity, label] of cases) {
+      const { unmount } = mount(<TorRow collapsed={false} />, { tor: activity });
+      const row = await screen.findByRole("button", { name: label });
+      const mark = row.querySelector("svg");
+      const shape = [...(mark?.classList ?? [])].find((name) =>
+        /^lucide-(?!icon)/.test(name),
+      );
+      if (shape) shapes.add(`${activity.state}:${shape}`);
+      expect(row.outerHTML).not.toMatch(/\b(text|bg|border)-alert\b/);
+      unmount();
+    }
+    // One shape per state, whatever the detail of the state.
+    const byState = new Map([...shapes].map((s) => s.split(":") as [string, string]));
+    expect(byState.size).toBe(5);
+    expect(new Set(byState.values()).size).toBe(5);
+  });
+
   it("keeps its name folded, and opens the Tor settings", async () => {
     mount(<TorRow collapsed />, { tor: { state: "on", via: "embedded" } });
     const row = await screen.findByRole("button", { name: "Tor on" });
