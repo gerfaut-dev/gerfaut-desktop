@@ -121,7 +121,7 @@ export function useTotalBalance(network: Network, enabled = true) {
 /** How often the Tor indicator is read again: often while Tor is being
     reached, since that is when it moves, and every few seconds
     otherwise, which also catches a sync starting Tor. */
-const TOR_ACTIVITY_EVERY_MS ={ connecting: 1_000, otherwise: 5_000 } as const;
+const TOR_ACTIVITY_EVERY_MS = { connecting: 1_000, otherwise: 5_000 } as const;
 
 /** Whether the connections go through Tor right now. */
 export function useTorActivity() {
@@ -620,8 +620,12 @@ export function forgetWallet(client: QueryClient, id: string): void {
   for (const key of walletKeys(id)) {
     client.removeQueries({ queryKey: key });
   }
-  client.setQueriesData<WalletMeta[]>({ queryKey: ["wallets"] }, (list) =>
-    list?.filter((wallet) => wallet.id !== id),
+  // Lists only: the network's total sits under the same prefix, and is
+  // read again with the wallets.
+  client.setQueriesData<unknown>({ queryKey: ["wallets"] }, (held: unknown) =>
+    Array.isArray(held)
+      ? (held as WalletMeta[]).filter((wallet) => wallet.id !== id)
+      : held,
   );
   client.removeQueries({ queryKey: ["recent-broadcasts"] });
   client.removeQueries({ queryKey: ["broadcast-status"] });

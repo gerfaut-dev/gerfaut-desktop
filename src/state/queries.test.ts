@@ -263,4 +263,33 @@ describe("a removed wallet", () => {
     expect(held.some((key) => key.includes("broadcast-status"))).toBe(false);
     expect(client.getQueryData<WalletMeta[]>(keys.wallets("signet"))).toEqual([wallets[1]]);
   });
+
+  it("goes even with the network's total in the cache", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "remove_wallet") return Promise.resolve();
+      if (cmd === "list_wallets") return Promise.resolve([]);
+      if (cmd === "total_balance")
+        return Promise.resolve({ network: "signet", total_sats: 0, wallets: 0, unsynced: 0 });
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    client.setQueryData(keys.wallets("signet"), [{ id: "w1", name: "Cold storage" }]);
+    client.setQueryData(keys.totalBalance("signet"), {
+      network: "signet",
+      total_sats: 5000,
+      wallets: 1,
+      unsynced: 0,
+    });
+    useUi.setState({ activeWalletId: "w1" });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const { result } = renderHook(() => useRemoveWallet(), { wrapper });
+
+    result.current.mutate("w1");
+    await waitFor(() => expect(result.current.isSuccess || result.current.isError).toBe(true));
+
+    expect(result.current.error).toBeNull();
+    expect(useUi.getState().activeWalletId).toBeNull();
+    expect(client.getQueryData<WalletMeta[]>(keys.wallets("signet"))).toEqual([]);
+  });
 });
