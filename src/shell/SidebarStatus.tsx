@@ -11,6 +11,7 @@ import { useId } from "react";
 import { useFiatValue } from "../components/Amount";
 import { MASKED, UNKNOWN, formatAmount } from "../lib/format";
 import type { Network, TorActivity, TotalBalance } from "../lib/ipc";
+import { sentence } from "../lib/sentence";
 import { useTorActivity, useTotalBalance } from "../state/queries";
 import { useUi } from "../state/store";
 
@@ -47,7 +48,7 @@ function torLine(activity: TorActivity): {
             : "Connections go through the Tor running on this computer.",
       };
     case "failed":
-      return { label: "Tor failed", detail: activity.error };
+      return { label: "Tor failed", detail: sentence(activity.error) };
   }
 }
 

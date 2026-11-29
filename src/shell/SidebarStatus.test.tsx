@@ -137,6 +137,23 @@ describe("the Tor row", () => {
     expect(new Set(byState.values()).size).toBe(5);
   });
 
+  it("gives the reason of a failure as a sentence of its own", async () => {
+    const tor: TorActivity = {
+      state: "failed",
+      error: "no Tor proxy answers at 127.0.0.1:9050",
+    };
+    const reason = "No Tor proxy answers at 127.0.0.1:9050.";
+    const { unmount } = mount(<TorRow collapsed={false} />, { tor });
+    const row = await screen.findByRole("button", { name: "Tor failed" });
+    expect(row).toHaveAccessibleDescription(reason);
+    expect(row).toHaveAttribute("title", reason);
+    unmount();
+
+    mount(<TorRow collapsed />, { tor });
+    const folded = await screen.findByRole("button", { name: "Tor failed" });
+    expect(folded).toHaveAttribute("title", `Tor failed. ${reason}`);
+  });
+
   it("keeps its name folded, and opens the Tor settings", async () => {
     mount(<TorRow collapsed />, { tor: { state: "on", via: "embedded" } });
     const row = await screen.findByRole("button", { name: "Tor on" });
