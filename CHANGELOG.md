@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- "Copy diagnostics" in Settings › About shows a short text to paste into a bug report: the app and core versions, the system, the language, the network, the kind of server, where Tor stands, the script type and sync state of each wallet, and the codes of the last errors. It names no wallet, key, address, amount or server, and you read all of it before you copy it. Nothing is sent and nothing is written to disk. The button stays after the beta, next to "Report a problem" while there is one.
 - The sidebar shows what all the wallets of the network hold together, under "All wallets", in the chosen unit with its fiat value when that is on. A coin that two wallets watch counts once. It is hidden with the amounts, shows a dash until a wallet has synced, and says how many wallets have not synced yet.
 - A Tor row at the foot of the sidebar says whether connections go through Tor right now: "Tor on", "Connecting to Tor…" with its progress, "Tor failed" with the reason, "Tor not started", or "Tor off" when the server is reached directly. It reads what the connection does, not the setting, and opens the Tor settings.
 - In "Add a wallet", a line under "Import a file" says which files it reads: a descriptor, extended public key or address in a .txt or .desc file, a wallet export in .json, or a BSMS record in .bsms.
