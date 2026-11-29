@@ -509,6 +509,11 @@ const settings = object<ipc.Settings>("Settings")({
   tor: torSettings,
   preferences,
 });
+const diagnosticContext = object<ipc.DiagnosticContext>("DiagnosticContext")({
+  app_version: str,
+  language: str,
+});
+const diagnostic = object<ipc.Diagnostic>("Diagnostic")({ text: str });
 const updateStatus = object<ipc.UpdateStatus>("UpdateStatus")({
   automatic: bool,
   announce: nullable(str),
@@ -814,6 +819,8 @@ const CONTRACT: Record<string, AnySchema | Away> = {
   CurrencyEntry: currencyEntry,
   CurrencyReach: currencyReach,
   DerivationChoice: derivationChoice,
+  Diagnostic: diagnostic,
+  DiagnosticContext: diagnosticContext,
   ErrorCode: errorCode,
   ExportDirection: exportDirection,
   ExportOptions: exportOptions,

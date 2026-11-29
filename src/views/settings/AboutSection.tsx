@@ -1,4 +1,12 @@
-import { Compass, FlaskConical, Info, MessageSquareWarning, RefreshCw, ShieldCheck } from "lucide-react";
+import {
+  ClipboardList,
+  Compass,
+  FlaskConical,
+  Info,
+  MessageSquareWarning,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button";
 import { OpenFailure, useOpenExternal } from "../../components/ExternalLink";
@@ -7,6 +15,7 @@ import { isKind } from "../../lib/ipc";
 import { useCheckUpdate } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { RELEASES_URL, useUpdate } from "../../state/update";
+import { DiagnosticsDialog } from "./DiagnosticsDialog";
 import { SectionCard, SettingRow, Toggle } from "./primitives";
 
 export const APP_VERSION = "0.1.0";
@@ -26,7 +35,8 @@ export const PRIVACY_URL = "https://gerfaut-wallet.com/privacy";
 
     Every 0.x version is a public beta: the card says so next to the
     version, with one line on what that asks of you and a button to
-    report a problem. Both go away by themselves at 1.0.0.
+    report a problem. Both go away by themselves at 1.0.0; the
+    diagnostics beside them stay.
 
     A newer release already known, from the daily check or from an
     earlier press of the button, is offered as soon as the card opens:
@@ -48,6 +58,7 @@ export function AboutSection() {
   const heading = useRef<HTMLHeadingElement>(null);
   const torUnavailable = useUpdate((state) => state.status?.tor_unavailable ?? false);
   const link = useOpenExternal();
+  const [diagnostics, setDiagnostics] = useState(false);
 
   // A status the window could not read at startup is asked again
   // here, where the switch needs it.
@@ -125,17 +136,27 @@ export function AboutSection() {
             </Button>
           </span>
         </div>
-        {BETA && (
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        {/* The diagnostics stay past the beta; the line and the report
+            button go with it. */}
+        <div className={`flex flex-wrap items-center gap-x-6 gap-y-2 ${BETA ? "justify-between" : "justify-end"}`}>
+          {BETA && (
             <p className="min-w-0 max-w-md font-ui text-xs text-muted">
               This is a public beta. Check addresses and amounts on your signing device, and report
               anything that looks wrong.
             </p>
-            <Button variant="primary" onClick={() => void link.open(ISSUES_URL)} icon={MessageSquareWarning}>
-              Report a problem
+          )}
+          <span className="flex flex-wrap items-center gap-3">
+            {BETA && (
+              <Button variant="primary" onClick={() => void link.open(ISSUES_URL)} icon={MessageSquareWarning}>
+                Report a problem
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setDiagnostics(true)} icon={ClipboardList}>
+              Copy diagnostics
             </Button>
-          </div>
-        )}
+          </span>
+        </div>
+        <DiagnosticsDialog open={diagnostics} onClose={() => setDiagnostics(false)} />
         <OpenFailure url={link.failed} className="" />
         <div>
           <SettingRow

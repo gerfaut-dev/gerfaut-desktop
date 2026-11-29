@@ -1009,6 +1009,20 @@ export interface RecentBroadcast {
   at: number;
 }
 
+/** What only the app knows of the diagnostics. The Rust side builds it:
+    the window gives the language alone, the version is that side's. */
+export interface DiagnosticContext {
+  app_version: string;
+  /** `navigator.language`: the core keeps its language subtag alone. */
+  language: string;
+}
+
+/** The diagnostics to show, then to copy: one line per fact, every
+    value of them closed, built by the core. */
+export interface Diagnostic {
+  text: string;
+}
+
 /** What to say about releases: all of it decided by the core, which
     keeps the state of the check in the vault. */
 export interface UpdateStatus {
@@ -1363,6 +1377,8 @@ export const ipc = {
   fetchPriceHistory: (range: PriceRange) =>
     invoke<PriceHistory>("fetch_price_history", { range }),
   updateStatus: () => invoke<UpdateStatus>("update_status"),
+  /** The diagnostics, built by the core; sends nothing anywhere. */
+  diagnostic: (language: string) => invoke<Diagnostic>("diagnostic", { language }),
   /** The window is unlocked: the core checks if a check is due. */
   updateSession: () => invoke<UpdateStatus>("update_session"),
   /** The button in About: checks now, due or not. */

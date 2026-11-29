@@ -65,8 +65,13 @@ impl CommandError {
 /// The core names its failures, and the name goes through as it is:
 /// the screens decide on it, the way the Android app does on the same
 /// name.
+///
+/// Every failure of the core reaches the window through here, so this is
+/// where the diagnostics hear of it: by its code alone, since the message
+/// can quote an address or a server.
 impl From<CoreError> for CommandError {
     fn from(error: CoreError) -> Self {
+        gerfaut_core::diagnostic::note(error.code());
         CommandError::new(error.code().as_str(), error.to_string())
     }
 }
@@ -925,6 +930,35 @@ fn running_version(app: &tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// The diagnostics the person reads, then copies into a report: built by
+/// the core from closed values. The app gives its version, which is the
+/// one the release check compares, and the language the window runs in.
+/// Sends nothing; behind the lock, nothing at all.
+#[tauri::command]
+async fn diagnostic(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    language: String,
+) -> CommandResult<gerfaut_core::diagnostic::Diagnostic> {
+    state.unlocked()?;
+    diagnostic_text(&state, running_version(&app), language).await
+}
+
+/// [`diagnostic`] without its app handle, which the tests have none of.
+/// Guarded on its own as well: the lock is asked again here.
+async fn diagnostic_text(
+    state: &AppState,
+    app_version: String,
+    language: String,
+) -> CommandResult<gerfaut_core::diagnostic::Diagnostic> {
+    state.unlocked()?;
+    let context = gerfaut_core::diagnostic::DiagnosticContext {
+        app_version,
+        language,
+    };
+    Ok(state.manager.diagnostic(&context).await)
+}
+
 /// What to say about releases, as the core decides it. Reads only.
 #[tauri::command]
 async fn update_status(
@@ -1565,6 +1599,7 @@ pub fn run() {
             fetch_price_history,
             check_update,
             update_status,
+            diagnostic,
             update_session,
             dismiss_update,
             set_update_automatic,
@@ -2226,6 +2261,249 @@ mod tests {
 
         runtime.block_on(super::lock_vault(&state)).unwrap();
         assert!(state.unlocked().is_ok());
+    }
+
+    // --- the diagnostics --------------------------------------------
+    //
+    // What the person copies into a public report. The core builds it
+    // from closed values; these hold the desktop's half: what goes in
+    // through the bridge, the failures that reach it through
+    // `CommandError`, and the lock in front of it.
+
+    const DIAG_XPUB: &str = "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
+    const DIAG_XPUB_B: &str = "xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw";
+    const DIAG_XPUB_C: &str = "xpub6ASuArnXKPbfEwhqN6e3mwBcDTgzisQN1wXN9BJcM47sSikHjJf3UFHKkNAWbWMiGj7Wf5uMash7SyYq527Hqck2AxYysAA7xmALppuCkwQ";
+    const DIAG_ADDRESS: &str = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    const DIAG_TXID: &str = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b";
+    /// An onion host of the right length, every letter of it a secret.
+    const DIAG_ONION: &str = "qzv6lrdk2mnyh4wecbt7jxpsfa5gu3oiqzv6lrdk2mnyh4wecbt7jxps.onion";
+    const DIAG_PORT: &str = "50002";
+
+    /// A loopback port nothing listens on: a system Tor that never
+    /// answers, so nothing is reached.
+    fn closed_port() -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        drop(listener);
+        address
+    }
+
+    /// Fails when the text holds any secret, or any eight characters in
+    /// a row of one: a truncated key is still a key.
+    fn assert_none_of(secrets: &[String], text: &str) {
+        for secret in secrets {
+            let chars: Vec<char> = secret.chars().collect();
+            let width = chars.len().min(8);
+            for window in chars.windows(width) {
+                let piece: String = window.iter().collect();
+                assert!(
+                    !text.contains(&piece),
+                    "{piece:?}, from {secret:?}, is in the diagnostics:\n{text}"
+                );
+            }
+        }
+    }
+
+    /// An open vault on mainnet that holds nothing but secrets: a
+    /// single-key wallet, a multisig and an address under telling names,
+    /// an onion node of one's own, a system Tor at an address nothing
+    /// answers, and failures that quote all of it, each gone through
+    /// the conversion every command's failure takes.
+    #[test]
+    fn nothing_of_the_vault_reaches_the_diagnostics() {
+        use gerfaut_core::chain::BackendConfig;
+        use gerfaut_core::chain::tor::{TorMode, TorSettings};
+
+        let dir = tempfile::tempdir().unwrap();
+        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let state = AppState {
+            manager,
+            locked: AtomicBool::new(false),
+            live: crate::live::LiveAlerts::default(),
+        };
+        let manager = &state.manager;
+        runtime
+            .block_on(manager.set_active_network(Network::Mainnet))
+            .unwrap();
+
+        let single = format!("wpkh({DIAG_XPUB}/<0;1>/*)");
+        let multisig =
+            format!("wsh(sortedmulti(2,{DIAG_XPUB}/0/*,{DIAG_XPUB_B}/0/*,{DIAG_XPUB_C}/0/*))");
+        let names = [
+            "Grandma's stash",
+            "Qx7 cold storage vault",
+            "Rent from Bobby",
+        ];
+        let mut ids = Vec::new();
+        for (name, input) in [
+            (names[0], single.as_str()),
+            (names[1], multisig.as_str()),
+            (names[2], DIAG_ADDRESS),
+        ] {
+            let parsed = gerfaut_core::input::parse_input(input).unwrap();
+            let wallet = runtime
+                .block_on(manager.add_wallet(name, &parsed, Network::Mainnet))
+                .unwrap();
+            ids.push(wallet.id);
+        }
+        let proxy = closed_port();
+        runtime
+            .block_on(manager.set_tor_settings(TorSettings {
+                mode: TorMode::System,
+                socks_proxy: Some(proxy.clone()),
+            }))
+            .unwrap();
+        let server = format!("ssl://{DIAG_ONION}:{DIAG_PORT}");
+        runtime
+            .block_on(manager.set_backend(
+                Network::Mainnet,
+                BackendConfig::CustomElectrum {
+                    url: server.clone(),
+                    own_node: true,
+                },
+            ))
+            .unwrap();
+
+        // Failures that quote what they were about, as the core's do,
+        // through the one door every command's failure takes.
+        let failures = [
+            CoreError::Sync {
+                backend: server.clone(),
+                detail: format!("{DIAG_ADDRESS} {DIAG_TXID} unknown to {DIAG_ONION}"),
+            },
+            CoreError::Tor(format!("no proxy answers at {proxy}")),
+            CoreError::DuplicateWallet(names[0].to_owned()),
+            CoreError::InvalidInput {
+                kind: "descriptor",
+                detail: format!("{multisig} is not {single}"),
+            },
+            CoreError::Broadcast {
+                backend: DIAG_ONION.to_owned(),
+                detail: format!("{DIAG_TXID} pays 21000000 sats to {DIAG_ADDRESS}"),
+            },
+        ];
+        for failure in failures {
+            let _ = CommandError::from(failure);
+        }
+        // And a sync that fails for real, behind the onion and the
+        // proxy nothing answers at.
+        let synced = runtime.block_on(manager.sync_wallet(&ids[0]));
+        assert!(synced.is_err(), "nothing answers, so the sync fails");
+        let _ = synced.map_err(CommandError::from);
+
+        let text = runtime
+            .block_on(super::diagnostic_text(
+                &state,
+                "0.1.0".to_owned(),
+                "fr-FR".to_owned(),
+            ))
+            .unwrap()
+            .text;
+
+        let mut secrets: Vec<String> = vec![
+            DIAG_XPUB.into(),
+            DIAG_XPUB_B.into(),
+            DIAG_XPUB_C.into(),
+            single,
+            multisig,
+            DIAG_ADDRESS.into(),
+            DIAG_TXID.into(),
+            DIAG_ONION.into(),
+            format!(":{DIAG_PORT}"),
+            server,
+            proxy,
+            "21000000".into(),
+            "fr-FR".into(),
+            dir.path().display().to_string(),
+        ];
+        secrets.extend(names.iter().map(|name| name.to_string()));
+        secrets.extend(ids);
+        // The messages are made of the secrets above and of words the
+        // lines share ("sync failed"): their own words are checked.
+        secrets.extend(
+            [
+                "unknown to",
+                "no proxy answers",
+                "already exists",
+                "is not wpkh",
+                "refused the",
+            ]
+            .map(str::to_owned),
+        );
+        if let Some(user) = std::env::var("USER").ok().filter(|user| user.len() >= 4) {
+            secrets.push(user);
+        }
+        assert_none_of(&secrets, &text);
+
+        // What it does say, the desktop's part of it.
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "Gerfaut diagnostics");
+        assert!(lines.contains(&"App: 0.1.0 (desktop)"), "{text}");
+        assert!(lines.contains(&"Language: fr"), "{text}");
+        assert!(lines.contains(&"Network: mainnet"), "{text}");
+        assert!(lines.contains(&"Connection: own node (Electrum)"), "{text}");
+        assert!(lines.contains(&"Wallets: 3"), "{text}");
+    }
+
+    /// Behind the lock the diagnostics answer nothing: not even a count
+    /// of wallets says more than the lock screen.
+    #[test]
+    fn the_diagnostics_answer_nothing_behind_the_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, runtime) = locked_state(dir.path());
+        let diagnostic =
+            || runtime.block_on(super::diagnostic_text(&state, "0.1.0".into(), "en".into()));
+
+        assert_eq!(diagnostic().unwrap_err().kind, "locked");
+
+        assert!(
+            runtime
+                .block_on(super::verify_lock(&state, "246813"))
+                .unwrap()
+                .unlocked
+        );
+        assert!(
+            diagnostic()
+                .unwrap()
+                .text
+                .starts_with("Gerfaut diagnostics\n")
+        );
+    }
+
+    /// A failure on its way to the window leaves its code for the
+    /// diagnostics, and its code only.
+    #[test]
+    fn a_failure_on_its_way_to_the_window_is_noted_by_its_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let state = AppState {
+            manager,
+            locked: AtomicBool::new(false),
+            live: crate::live::LiveAlerts::default(),
+        };
+        let failure = CoreError::NewerBackup("Tahiti backup of Ophelia".to_owned());
+        let code = failure.code();
+        let error = CommandError::from(failure);
+        assert_eq!(error.kind, "newer_format");
+
+        let text = runtime
+            .block_on(super::diagnostic_text(&state, "0.1.0".into(), "en".into()))
+            .unwrap()
+            .text;
+        let noted = format!(
+            "{}/{}, ",
+            gerfaut_core::diagnostic::category(code),
+            code.as_str()
+        );
+        assert!(
+            text.lines()
+                .any(|line| line.starts_with("Error ") && line.contains(&noted)),
+            "{noted:?} is not among the recent errors:\n{text}"
+        );
+        assert!(!text.contains("Tahiti"), "{text}");
+        assert!(!text.contains("Ophelia"), "{text}");
     }
 
     /// Behind the lock the settings answer the theme and the kind of
