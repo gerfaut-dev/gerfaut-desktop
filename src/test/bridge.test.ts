@@ -112,6 +112,12 @@ const balanceSnapshot = object<ipc.BalanceSnapshot>("BalanceSnapshot")({
   total: num,
   pending_net_sats: nullable(num),
 });
+const totalBalance = object<ipc.TotalBalance>("TotalBalance")({
+  network,
+  total_sats: num,
+  wallets: num,
+  unsynced: num,
+});
 const syncStamp = object<ipc.SyncStamp>("SyncStamp")({ at: num, tip_height: num, backend: str });
 // The picker's own list, so the core's file holds it to every id, both ways.
 const walletIcon: Schema<ipc.WalletIconId> = literal("WalletIcon", ...WALLET_ICONS);
@@ -348,6 +354,13 @@ const torStatus = object<ipc.TorStatus>("TorStatus")({
   error: nullable(str),
   embedded_available: bool,
   system_socks_owner: nullable(loopbackOwner),
+});
+const torActivity = tagged<ipc.TorActivity>("TorActivity")("state", {
+  off: {},
+  standby: {},
+  connecting: { percent: nullable(num) },
+  on: { via: torVia },
+  failed: { error: str },
 });
 const lockKind: Schema<ipc.LockKind> = literal("LockKind", "pin", "password");
 const appLock = object<ipc.AppLock>("AppLock")({ kind: lockKind, biometric: bool });
@@ -869,11 +882,13 @@ const CONTRACT: Record<string, AnySchema | Away> = {
   TimeBasis: timeBasis,
   Timelock: timelock,
   TimelockRef: timelockRef,
+  TorActivity: torActivity,
   TorMode: torMode,
   TorRoute: torRoute,
   TorSettings: torSettings,
   TorStatus: torStatus,
   TorVia: torVia,
+  TotalBalance: totalBalance,
   TroubleKind: troubleKind,
   TxDetail: txDetail,
   TxExtras: txExtras,

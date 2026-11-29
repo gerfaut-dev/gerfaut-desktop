@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The sidebar shows what all the wallets of the network hold together, under "All wallets", in the chosen unit with its fiat value when that is on. A coin that two wallets watch counts once. It is hidden with the amounts, shows a dash until a wallet has synced, and says how many wallets have not synced yet.
+- A Tor row at the foot of the sidebar says whether connections go through Tor right now: "Tor on", "Connecting to Tor…" with its progress, "Tor failed" with the reason, "Tor not started", or "Tor off" when the server is reached directly. It reads what the connection does, not the setting, and opens the Tor settings.
 - In "Add a wallet", a line under "Import a file" says which files it reads: a descriptor, extended public key or address in a .txt or .desc file, a wallet export in .json, or a BSMS record in .bsms.
 - On the Broadcast page, a line under "Import a file" says which files it reads: a PSBT in .psbt, a signed transaction in .txn or .tx, or either one as text in .txt or .hex.
 - With an app lock set, Gerfaut locks again once you have been away: 5 minutes after your last key, click or scroll in its window, whether the window is in front or not. It used to stay unlocked until you closed it. "Lock when away" in Settings › Security sets the delay to Immediately, 1 min, 5 min or 15 min. Immediately also locks as soon as you switch windows. A file dialog that Gerfaut opens, or the QR scanner while its camera is on, does not count as time away.

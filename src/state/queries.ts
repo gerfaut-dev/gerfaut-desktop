@@ -35,6 +35,8 @@ import { useUi } from "./store";
 export const keys = {
   settings: ["settings"] as const,
   wallets: (network?: Network) => ["wallets", network ?? "all"] as const,
+  /** Under the wallets of the network: read again whenever they are. */
+  totalBalance: (network: Network) => ["wallets", network, "total"] as const,
   snapshot: (id: string) => ["snapshot", id] as const,
   utxos: (id: string) => ["utxos", id] as const,
   policy: (id: string) => ["policy", id] as const,
@@ -48,6 +50,8 @@ export const keys = {
   broadcastStatus: (network: Network, hex: string | null) =>
     ["broadcast-status", network, hex ?? "none"] as const,
   torStatus: ["tor-status"] as const,
+  /** Under the Tor status: a change of the Tor settings reads it again. */
+  torActivity: ["tor-status", "activity"] as const,
   liveStatus: ["live-status"] as const,
   /** Constants of the build, which say nothing of the vault: the lock
       keeps them in the cache. */
@@ -102,6 +106,32 @@ export function useWallets(network?: Network, enabled = true) {
     queryKey: keys.wallets(network),
     queryFn: () => ipc.listWallets(network),
     enabled,
+  });
+}
+
+/** What the wallets of the network hold together, each coin once. */
+export function useTotalBalance(network: Network, enabled = true) {
+  return useQuery({
+    queryKey: keys.totalBalance(network),
+    queryFn: () => ipc.totalBalance(network),
+    enabled,
+  });
+}
+
+/** How often the Tor indicator is read again: often while Tor is being
+    reached, since that is when it moves, and every few seconds
+    otherwise, which also catches a sync starting Tor. */
+const TOR_ACTIVITY_EVERY_MS = { connecting: 1_000, otherwise: 5_000 } as const;
+
+/** Whether the connections go through Tor right now. */
+export function useTorActivity() {
+  return useQuery({
+    queryKey: keys.torActivity,
+    queryFn: ipc.torActivity,
+    refetchInterval: (query) =>
+      query.state.data?.state === "connecting"
+        ? TOR_ACTIVITY_EVERY_MS.connecting
+        : TOR_ACTIVITY_EVERY_MS.otherwise,
   });
 }
 
@@ -590,8 +620,12 @@ export function forgetWallet(client: QueryClient, id: string): void {
   for (const key of walletKeys(id)) {
     client.removeQueries({ queryKey: key });
   }
-  client.setQueriesData<WalletMeta[]>({ queryKey: ["wallets"] }, (list) =>
-    list?.filter((wallet) => wallet.id !== id),
+  // Lists only: the network's total sits under the same prefix, and is
+  // read again with the wallets.
+  client.setQueriesData<unknown>({ queryKey: ["wallets"] }, (held: unknown) =>
+    Array.isArray(held)
+      ? (held as WalletMeta[]).filter((wallet) => wallet.id !== id)
+      : held,
   );
   client.removeQueries({ queryKey: ["recent-broadcasts"] });
   client.removeQueries({ queryKey: ["broadcast-status"] });

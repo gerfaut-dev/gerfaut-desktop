@@ -37,6 +37,7 @@ import { useWalletSyncOf } from "../state/walletSync";
 import { useExit } from "../lib/motion";
 import { SpinIcon } from "../components/SpinIcon";
 import mark from "../assets/gerfaut-mark-accent-dark.svg";
+import { AllWallets, TorRow } from "./SidebarStatus";
 
 /** The wallet pages of the sidebar: one word, one icon, every wallet. */
 const PAGES: { view: CanvasView; label: string; icon: ReactNode }[] = [
@@ -177,6 +178,7 @@ export function Sidebar({
 
       <div className="flex-1" />
 
+      {!collapsed && <AllWallets network={network} walletCount={wallets.length} />}
       {network !== "mainnet" && (
         <div className={clsx("flex pb-2", collapsed ? "justify-center px-2" : "px-6")}>
           <span
@@ -196,6 +198,7 @@ export function Sidebar({
       />
 
       <div className={clsx("flex flex-col gap-0.5 py-2 pb-3", collapsed ? "px-2" : "px-3")}>
+        <TorRow collapsed={collapsed} />
         {onLock && (
           <NavItem
             label="Lock"

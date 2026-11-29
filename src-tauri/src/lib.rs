@@ -10,7 +10,7 @@ use gerfaut_core::backup::{
     BackupBundle, BackupOptions, BackupPreview, ImportChoices, ImportReport,
 };
 use gerfaut_core::chain::connect::ScannedBackend;
-use gerfaut_core::chain::tor::{TorRoute, TorSettings, TorStatus};
+use gerfaut_core::chain::tor::{TorActivity, TorRoute, TorSettings, TorStatus};
 use gerfaut_core::chain::{BackendCheck, BackendConfig};
 use gerfaut_core::error::CoreError;
 use gerfaut_core::input::qr::{QrProgress, QrScans};
@@ -23,7 +23,7 @@ use gerfaut_core::store::{Settings, VaultKey};
 use gerfaut_core::wallet::meta::{WalletIcon, WalletMeta};
 use gerfaut_core::wallet::policy::PolicySnapshot;
 use gerfaut_core::wallet::snapshot::{
-    AddressEntry, AddressList, SyncReport, TxDetail, UtxoInfo, WalletSnapshot,
+    AddressEntry, AddressList, SyncReport, TotalBalance, TxDetail, UtxoInfo, WalletSnapshot,
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -419,6 +419,16 @@ async fn list_wallets(
 ) -> CommandResult<Vec<WalletMeta>> {
     state.unlocked()?;
     Ok(state.manager.list_wallets(network).await)
+}
+
+/// What the wallets of a network hold together, each coin once.
+#[tauri::command]
+async fn total_balance(
+    state: tauri::State<'_, AppState>,
+    network: Network,
+) -> CommandResult<TotalBalance> {
+    state.unlocked()?;
+    Ok(state.manager.total_balance(network).await?)
 }
 
 #[tauri::command]
@@ -983,6 +993,14 @@ async fn tor_status(state: tauri::State<'_, AppState>) -> CommandResult<TorStatu
     Ok(state.manager.tor_status().await)
 }
 
+/// Whether the connections of the active network go through Tor right
+/// now, for the sidebar. Starts nothing.
+#[tauri::command]
+async fn tor_activity(state: tauri::State<'_, AppState>) -> CommandResult<TorActivity> {
+    state.unlocked()?;
+    Ok(state.manager.tor_activity().await)
+}
+
 #[tauri::command]
 async fn set_tor_settings(
     state: tauri::State<'_, AppState>,
@@ -1504,6 +1522,7 @@ pub fn run() {
             close_qr_scan,
             add_wallet,
             list_wallets,
+            total_balance,
             wallet_snapshot,
             tx_detail,
             utxos,
@@ -1560,6 +1579,7 @@ pub fn run() {
             preview_backup,
             import_backup,
             tor_status,
+            tor_activity,
             set_tor_settings,
             tor_connect,
             live::live_status,
