@@ -41,8 +41,11 @@ import { UtxosView } from "./views/UtxosView";
 import { useExit } from "./lib/motion";
 
 /** The queries the lock leaves in the cache: the settings, cut down
-    below, and the constants of the build. */
+    below, the constants of the build, and whether the vault opened at
+    startup, which holds nothing of a wallet and, asked again, would put
+    "Opening vault…" up before the lock screen. */
 const KEPT_BEHIND_THE_LOCK = new Set<unknown>([
+  "startup",
   keys.settings[0],
   keys.priceTable[0],
   keys.liveLimits[0],
