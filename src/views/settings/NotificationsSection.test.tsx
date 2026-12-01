@@ -189,7 +189,7 @@ describe("Settings › Notifications", () => {
     await waitFor(() =>
       expect(statusLine()).toHaveTextContent("Reconnecting… · Electrum · node.example"),
     );
-    expect(screen.getByText("connection refused")).toBeInTheDocument();
+    expect(screen.getByText("Connection refused.")).toBeInTheDocument();
     first.unmount();
 
     desk.status = { ...OFF, state: "polling", transport: "esplora_polling", server: "esplora.example" };

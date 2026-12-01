@@ -13,6 +13,15 @@ describe("sentence", () => {
     expect(sentence("  the vault is locked.  ")).toBe("The vault is locked.");
   });
 
+  it("keeps the case of a first word that names a host, a path or an address", () => {
+    expect(sentence("mempool.space did not answer")).toBe("mempool.space did not answer.");
+    expect(sentence("127.0.0.1:9050 refused the connection")).toBe(
+      "127.0.0.1:9050 refused the connection.",
+    );
+    expect(sentence("tb1qw508 is not on this network")).toBe("tb1qw508 is not on this network.");
+    expect(sentence("timed out.")).toBe("Timed out.");
+  });
+
   it("says so when there is no reason", () => {
     expect(sentence("   ")).toBe("No reason was given.");
   });

@@ -77,7 +77,7 @@ describe("the Tor mode", () => {
     await user.click(radio("System Tor"));
     expect(radio("System Tor")).toHaveAttribute("aria-checked", "true");
     settle().reject({ kind: "internal", message: "the vault could not be written" });
-    await screen.findByText("the vault could not be written");
+    await screen.findByText("The vault could not be written.");
     expect(radio("Automatic")).toHaveAttribute("aria-checked", "true");
   });
 });

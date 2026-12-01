@@ -8,6 +8,7 @@ import type { TorMode, TorRoute, TorSettings, TorStatus } from "../../lib/ipc";
 import { ipc, plainMessage } from "../../lib/ipc";
 import { keys } from "../../state/queries";
 import { FieldLabel, SectionCard, Segmented } from "./primitives";
+import { sentence } from "../../lib/sentence";
 
 /** The Tor modes as the settings name them. */
 const TOR_MODES: { value: TorMode; label: string }[] = [
@@ -89,7 +90,7 @@ export function TorSection({ tor }: { tor: TorSettings }) {
     },
     onError: (error) => {
       setRoute(null);
-      setProblem(plainMessage(error));
+      setProblem(sentence(plainMessage(error)));
     },
   });
 
@@ -121,7 +122,7 @@ export function TorSection({ tor }: { tor: TorSettings }) {
       {
         onError: (error) => {
           setMode(tor.mode);
-          setProblem(plainMessage(error));
+          setProblem(sentence(plainMessage(error)));
         },
       },
     );
@@ -129,7 +130,7 @@ export function TorSection({ tor }: { tor: TorSettings }) {
 
   return (
     <div>
-      <SectionCard icon={<OnionIcon size={18} />} title="Tor">
+      <SectionCard icon={<OnionIcon size={20} />} title="Tor">
         <p className="max-w-[65ch] text-pretty font-ui text-sm text-muted">
           {embedded
             ? "An address ending in .onion goes through Tor."

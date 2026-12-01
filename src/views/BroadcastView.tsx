@@ -82,6 +82,7 @@ import {
   stepBroadcast,
 } from "../state/broadcast";
 import type { SettledCheck, StatusCheck } from "../state/broadcast";
+import { sentence } from "../lib/sentence";
 
 /** PSBT file magic, BIP-174: a binary file that starts with it is
     passed to the core as hex, like any other bytes. */
@@ -222,10 +223,10 @@ export function BroadcastView({ network }: { network: Network }) {
     : refusal.kind === "file"
       ? { headline: refusal.message }
       : isKind(refusal.error, "invalid_input") || isKind(refusal.error, "too_many_parts")
-        ? { headline: UNREADABLE_TRANSACTION, detail: refusal.error.message }
+        ? { headline: UNREADABLE_TRANSACTION, detail: sentence(refusal.error.message) }
         : isKind(refusal.error, "private_material")
           ? { headline: PRIVATE_KEY_NOT_A_TRANSACTION }
-          : { headline: errorMessage(refusal.error) };
+          : { headline: sentence(errorMessage(refusal.error)) };
   const broadcastError =
     flow.phase === "ready" && flow.refusal ? errorMessage(flow.refusal) : null;
   /** What the transaction does, once the core has read it. */

@@ -31,6 +31,7 @@ import { isOwnNode, useLiveLimits } from "../../state/live";
 import { useUi } from "../../state/store";
 import { CertificateDialog, SHELL_Z } from "./CertificatesSection";
 import { FieldLabel, SectionCard, Toggle } from "./primitives";
+import { sentence } from "../../lib/sentence";
 
 /** The chains a workspace can watch, each with a word on what it is. */
 export const NETWORKS: { value: Network; label: string; hint: string }[] = [
@@ -317,7 +318,7 @@ export function BackendSection({
     } catch (error) {
       // Pointing the wrong QR at it is the likely slip, so the refusal
       // names what was read instead; a private key in this screen's words.
-      setScanError(materialRefusal(error, PRIVATE_KEY_NOT_A_SERVER));
+      setScanError(sentence(materialRefusal(error, PRIVATE_KEY_NOT_A_SERVER)));
     }
   };
 
@@ -328,7 +329,7 @@ export function BackendSection({
     try {
       await onSave(config);
     } catch (error) {
-      refuse(config, materialRefusal(error, PRIVATE_KEY_NOT_A_SERVER));
+      refuse(config, sentence(materialRefusal(error, PRIVATE_KEY_NOT_A_SERVER)));
       return;
     }
     // Stored: whether it answers is the test's to say, wherever the
@@ -372,7 +373,7 @@ export function BackendSection({
             config,
             portInHost && !secret
               ? portInHost
-              : materialRefusal(error, PRIVATE_KEY_NOT_A_SERVER),
+              : sentence(materialRefusal(error, PRIVATE_KEY_NOT_A_SERVER)),
           );
           return;
         }
@@ -420,7 +421,7 @@ export function BackendSection({
             {
               value: "",
               label: "Automatic",
-              hint: "Every public Esplora instance, tried in turn",
+              hint: "Public servers, tried in turn",
             },
             ...(retiredChosen
               ? [
@@ -445,8 +446,9 @@ export function BackendSection({
           ]}
         />
         {!chosen && (
-          <p className="mt-1.5 font-ui text-xs text-muted">
-            Every public server is tried in turn until one answers.
+          <p className="mt-1.5 max-w-[65ch] text-pretty font-ui text-xs text-muted">
+            Every public server is tried in turn until one answers. With Live watch on, syncs
+            go first to the server it listens to.
           </p>
         )}
       </>
@@ -545,7 +547,7 @@ export function BackendSection({
   return (
     <div>
       <SectionCard
-        icon={<Server size={18} strokeWidth={1.5} />}
+        icon={<Server size={20} strokeWidth={1.5} />}
         title={`Backend · ${networkLabel}`}
       >
         <fieldset className="flex flex-col gap-3">
@@ -804,8 +806,9 @@ export function testedBackend(config: BackendConfig, servers?: PublicServer[]): 
 }
 
 /** A sentence of the core ends without its full stop; one is put after
-    it before another sentence follows. */
-function sentence(detail: string): string {
+    it before another sentence follows. It stays in lower case: it follows
+    a colon, unlike the core's words shown alone ({@link sentence}). */
+function closed(detail: string): string {
   const text = detail.trim();
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
@@ -829,7 +832,7 @@ export function failureWords(
         ? "The onion service does not answer. Check the address and that your node is online, then test again."
         : "The server does not answer. Check the address, and that this device can reach it: same network, VPN or firewall.";
     case "tor":
-      return `Tor is not available: ${sentence(check.detail)} Check Settings › Network › Tor, then test again.`;
+      return `Tor is not available: ${closed(check.detail)} Check Settings › Network › Tor, then test again.`;
     case "not_tls":
       return electrum
         ? "This port does not use TLS. Turn TLS off, or use the server's TLS port (often 50002)."
@@ -1090,7 +1093,7 @@ function ScanButton({ onClick }: { onClick: () => void }) {
 function OnionNote() {
   return (
     <p className="mt-2 flex items-center gap-1.5 font-ui text-xs text-muted">
-      <OnionIcon size={13} />
+      <OnionIcon size={14} />
       A Tor hidden service: reached through Tor only.
     </p>
   );

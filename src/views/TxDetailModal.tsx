@@ -609,7 +609,7 @@ function IoList({
     role is said in words too, for a screen reader: whether a row is the
     wallet's own was only a tooltip and a tinted border. */
 function RoleIcon({ io, side, coinbase }: { io: TxIo; side: "in" | "out"; coinbase: boolean }) {
-  const common = { size: 15, strokeWidth: 1.75, "aria-hidden": true } as const;
+  const common = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
   const chip = (title: string, tone: string, icon: ReactNode) => (
     <span
       title={title}

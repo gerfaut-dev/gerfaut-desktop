@@ -19,6 +19,7 @@ import { coreCase } from "../test/core";
 import { PREFERENCES, PRICE_TABLE } from "../test/fixtures";
 import { BackendSection } from "./settings/BackendSection";
 import { SettingsView } from "./SettingsView";
+import { sentence } from "../lib/sentence";
 
 // The camera is a button that hands one code over, the way the scanner
 // does once its frames assemble. What it takes to decode them is the
@@ -228,7 +229,7 @@ describe("saving a server address", () => {
     await user.type(field("Host"), `${Array(10).fill("abandon").join(" ")} about:50002`);
     await user.click(screen.getByRole("button", { name: "Save backend" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(await screen.findByRole("alert")).toHaveTextContent(sentence(reason));
   });
 
   /** An address the core refuses is refused before its certificate is
@@ -245,7 +246,7 @@ describe("saving a server address", () => {
     await user.type(field("Host"), "[[abcdef.onion:50001]");
     await user.click(screen.getByRole("button", { name: "Save backend" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(await screen.findByRole("alert")).toHaveTextContent(sentence(reason));
     expect(saved).toEqual([]);
     expect(calls.map((call) => call.cmd)).not.toContain("inspect_certificate");
   });
@@ -385,7 +386,7 @@ describe("saving a server address", () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Save backend" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("vault i/o error: disk full");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
   });
 });
 
@@ -775,7 +776,7 @@ describe("testing the backend once saved", () => {
     const user = userEvent.setup();
     await user.click(save());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("vault i/o error: disk full");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
     expect(core.checks).toEqual([]);
     expect(status()).toHaveTextContent("");
   });
@@ -1023,7 +1024,7 @@ describe("scanning a server address", () => {
 
     await scanCode(user, "xpub661MyMwAqRbcFexample");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(await screen.findByRole("alert")).toHaveTextContent(sentence(reason));
     // Not one field moved, and the choice is where it was.
     expect(screen.getByRole("radio", { name: /my own electrum server/i })).toBeChecked();
     expect(field("Host")).toHaveValue("node.local");
@@ -1686,7 +1687,7 @@ describe("settings sections", () => {
     await user.click(screen.getByRole("button", { name: /^Advanced/ }));
     const pin = screen.getByRole("switch", { name: "Always watch Cold storage live first" });
     await user.click(pin);
-    expect(await screen.findByRole("alert")).toHaveTextContent("vault i/o error: disk full");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
     expect(pin).toHaveAttribute("aria-checked", "false");
   });
 

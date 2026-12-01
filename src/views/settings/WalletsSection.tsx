@@ -35,6 +35,7 @@ import { useWalletOrder } from "../../state/walletOrder";
 import { useWalletSyncOf } from "../../state/walletSync";
 import { SaveFailure, SectionCard, SettingRow, Toggle } from "./primitives";
 import { WalletIconPicker } from "./WalletIconPicker";
+import { sentence } from "../../lib/sentence";
 
 /** Numeric gap-limit field: commits on blur or Enter, clamped to what
     the backend accepts, shared by every wallet. A value the vault
@@ -140,7 +141,7 @@ export function WalletsSection({
 
   return (
     <SectionCard
-      icon={<WalletIcon size={18} strokeWidth={1.5} />}
+      icon={<WalletIcon size={20} strokeWidth={1.5} />}
       title="Wallets"
     >
       <div className="mb-4 border-b border-border pb-4">
@@ -485,7 +486,7 @@ function LivePins({ wallets }: { wallets: WalletMeta[] }) {
                   </div>
                   {failure?.id === wallet.id && (
                     <p role="alert" className="mt-1 font-ui text-xs text-muted">
-                      {plainMessage(failure.error)}
+                      {sentence(plainMessage(failure.error))}
                     </p>
                   )}
                 </li>

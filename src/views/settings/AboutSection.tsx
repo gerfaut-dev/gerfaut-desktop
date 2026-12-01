@@ -76,7 +76,7 @@ export function AboutSection() {
 
   return (
     <SectionCard
-      icon={<Info size={18} strokeWidth={1.5} />}
+      icon={<Info size={20} strokeWidth={1.5} />}
       title="About"
       headingRef={heading}
     >

@@ -6,20 +6,21 @@ import type { Freshness, WalletSyncStatus } from "../lib/syncState";
 import { useNow } from "../state/clock";
 import { useFadeOnChange } from "../lib/motion";
 import { useUi } from "../state/store";
+import { sentence } from "../lib/sentence";
 
 /** The glyph of a sync to look at, wherever a line dates the data:
     amber is never said by its colour alone. */
 export function SyncGlyph({ state }: { state: "failed" | "stale" }) {
   return state === "failed" ? (
     <AlertTriangle
-      size={13}
+      size={14}
       strokeWidth={1.5}
       aria-hidden
       data-glyph="alert-triangle"
       className="shrink-0"
     />
   ) : (
-    <ClockAlert size={13} strokeWidth={1.5} aria-hidden data-glyph="clock-alert" className="shrink-0" />
+    <ClockAlert size={14} strokeWidth={1.5} aria-hidden data-glyph="clock-alert" className="shrink-0" />
   );
 }
 
@@ -83,7 +84,7 @@ export function SyncIndicator({
       className={`inline-flex items-center gap-1.5 font-ui text-xs font-medium tracking-wide ${
         warned ? "text-pending" : "text-muted"
       }`}
-      title={sync.state === "failed" ? sync.message : undefined}
+      title={sync.state === "failed" ? sentence(sync.message) : undefined}
     >
       {warned && <SyncGlyph state={warned} />}
       <span ref={fade} className="self-baseline">

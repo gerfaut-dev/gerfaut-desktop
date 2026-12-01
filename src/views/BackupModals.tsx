@@ -26,6 +26,7 @@ import {
 import { useSyncAll } from "../state/queries";
 import { useUi } from "../state/store";
 import { FieldLabel, Segmented, Toggle } from "./settings/primitives";
+import { sentence } from "../lib/sentence";
 
 /** What a restore says when the backup does not open, by the core's
     code. The cipher cannot tell a wrong password from a file altered
@@ -79,18 +80,27 @@ function outOfReach(wallet: BackupWalletPreview): boolean {
 
 function SettingsPreview({ preview }: { preview: BackupPreview }) {
   const { backends, electrum_hosts: hosts } = preview;
-  if (backends.length === 0 && hosts.length === 0) return null;
+  const gapLimit = preview.gap_limit;
+  if (backends.length === 0 && hosts.length === 0 && gapLimit === null) return null;
+  const inTheClear = backends.some((entry) => entry.cleartext);
   return (
     <div className="rounded-md bg-sunken px-3 py-2.5">
       <dl className="flex flex-col gap-1.5">
         {backends.map((entry) => (
           <div key={entry.network} className="flex flex-wrap items-baseline gap-x-2">
             <dt className="font-ui text-xs text-muted">{NETWORK_LABEL[entry.network]}</dt>
-            <dd className="selectable min-w-0 break-all font-data text-xs text-text">
-              {entry.backend}
+            <dd className="min-w-0 break-all text-xs">
+              <span className="selectable font-data text-text">{entry.backend}</span>
+              {entry.cleartext && <span className="font-ui text-muted"> · in the clear</span>}
             </dd>
           </div>
         ))}
+        {gapLimit !== null && (
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <dt className="font-ui text-xs text-muted">Gap limit</dt>
+            <dd className="tabular font-ui text-xs text-text">{gapLimit}</dd>
+          </div>
+        )}
         {hosts.length > 0 && (
           <div className="flex flex-wrap items-baseline gap-x-2">
             <dt className="font-ui text-xs text-muted">
@@ -102,6 +112,12 @@ function SettingsPreview({ preview }: { preview: BackupPreview }) {
           </div>
         )}
       </dl>
+      {inTheClear && (
+        <p className="mt-2 max-w-[65ch] text-pretty font-ui text-xs text-muted">
+          A server in the clear is reached without TLS: anything on the path between this
+          machine and it reads the addresses being watched.
+        </p>
+      )}
     </div>
   );
 }
@@ -234,7 +250,7 @@ export function BackupExportModal({
       setBundle(made);
     } catch (error) {
       if (!openRef.current) return;
-      setProblem(plainMessage(error));
+      setProblem(sentence(plainMessage(error)));
     }
   };
 
@@ -246,7 +262,7 @@ export function BackupExportModal({
       if (!written) return;
       showToast("Backup saved");
     } catch (error) {
-      showToast(plainMessage(error));
+      showToast(sentence(plainMessage(error)));
     }
   };
 
@@ -479,7 +495,7 @@ export function BackupRestoreModal({
       case "newer_format":
         return NEWER_BACKUP;
       default:
-        return error.message;
+        return sentence(error.message);
     }
   };
 

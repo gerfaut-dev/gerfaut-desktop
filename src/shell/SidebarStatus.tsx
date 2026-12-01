@@ -75,7 +75,7 @@ function TorMark({ activity }: { activity: TorActivity }) {
   const { icon: Icon, tone } = TOR_MARKS[activity.state];
   return (
     <Icon
-      size={18}
+      size={20}
       strokeWidth={1.5}
       aria-hidden
       data-tor-mark={activity.state}
@@ -111,7 +111,7 @@ export function TorRow({ collapsed }: { collapsed: boolean }) {
         )}
       >
         {/* As wide as the icons of the rows below, so the labels line up. */}
-        <span className="inline-flex size-[18px] shrink-0 items-center justify-center">
+        <span className="inline-flex size-5 shrink-0 items-center justify-center">
           <TorMark activity={activity} />
         </span>
         {!collapsed && <span className="truncate">{label}</span>}

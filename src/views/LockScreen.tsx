@@ -5,6 +5,7 @@ import { Button, IconButton } from "../components/Button";
 import { Mark } from "../components/Mark";
 import { plainMessage } from "../lib/ipc";
 import { useLock } from "../state/lock";
+import { sentence } from "../lib/sentence";
 
 /** The screen that stands in front of everything while the app is
     locked. Nothing of a wallet is behind it: it replaces the shell,
@@ -65,7 +66,7 @@ export function LockScreen() {
         setMessage(pin ? "Wrong PIN" : "Wrong password");
       }
     } catch (error) {
-      setMessage(plainMessage(error));
+      setMessage(sentence(plainMessage(error)));
     } finally {
       setChecking(false);
       // Submitting took the focus to the button; a refused secret is

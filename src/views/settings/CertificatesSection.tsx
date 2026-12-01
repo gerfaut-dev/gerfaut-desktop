@@ -200,7 +200,7 @@ export function CertificatesSection({ certs }: { certs: Record<string, string> }
   if (hosts.length === 0) return null;
 
   return (
-    <SectionCard icon={<ShieldCheck size={18} strokeWidth={1.5} />} title="Trusted certificates">
+    <SectionCard icon={<ShieldCheck size={20} strokeWidth={1.5} />} title="Trusted certificates">
       <ul className="flex flex-col divide-y divide-border">
         {hosts.map((host) => (
           <li key={host} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">

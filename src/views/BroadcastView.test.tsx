@@ -472,7 +472,7 @@ describe("BroadcastView", () => {
     expect(alert).toHaveTextContent(
       "This is not a transaction Gerfaut can read. Paste a signed transaction in hex, or a PSBT.",
     );
-    expect(alert).toHaveTextContent("invalid transaction: not hex and not base64");
+    expect(alert).toHaveTextContent("Invalid transaction: not hex and not base64.");
     const headline = within(alert).getByText(/This is not a transaction/);
     expect(headline).toHaveClass("text-text");
     expect(headline).not.toHaveClass("text-muted");

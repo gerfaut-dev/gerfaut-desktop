@@ -34,6 +34,7 @@ import {
   preferencesHeld,
 } from "./test/fixtures";
 import { line } from "./test/text";
+import { sentence } from "./lib/sentence";
 
 // A vault opened before: the welcome tour is behind this user, so the
 // app lands on itself the way it does every other day.
@@ -1042,7 +1043,7 @@ describe("overview", () => {
     const page = within(await screen.findByRole("main"));
     expect(await page.findByText("Sync failed")).toBeInTheDocument();
     expect(screen.getByText("Sync failed: showing the last known balance.")).toBeInTheDocument();
-    expect(screen.getByText("mempool.space: connection timed out")).toBeInTheDocument();
+    expect(screen.getByText("mempool.space: connection timed out.")).toBeInTheDocument();
   });
 
   it("shows why a sync failed under the status", async () => {
@@ -1053,10 +1054,10 @@ describe("overview", () => {
     expect(await page.findByText("Sync failed")).toBeInTheDocument();
     // The reason sits on the card, not behind a hover. It is clamped to
     // two lines, with the whole sentence kept in the tooltip.
-    const detail = screen.getByText(why);
+    const detail = screen.getByText(sentence(why));
     expect(detail).toBeVisible();
     expect(detail).toHaveClass("line-clamp-2");
-    expect(detail).toHaveAttribute("title", why);
+    expect(detail).toHaveAttribute("title", sentence(why));
     // Said once: the pill no longer carries the sentence as a label too.
     expect(screen.queryByLabelText(/^Sync failed:/)).not.toBeInTheDocument();
   });
@@ -1287,7 +1288,7 @@ describe("overview", () => {
     await user.click(await screen.findByRole("button", { name: "Rename Cold storage" }));
     await user.clear(screen.getByRole("textbox", { name: "Wallet name" }));
     await user.keyboard("Too long{Enter}");
-    const note = await screen.findByText("a wallet name cannot exceed 64 characters");
+    const note = await screen.findByText("A wallet name cannot exceed 64 characters.");
     expect(note).toHaveClass("text-muted");
     expect(note).not.toHaveClass("text-alert");
     expect(screen.getByRole("heading", { name: "Cold storage" })).toBeInTheDocument();
@@ -1909,7 +1910,7 @@ describe("policy page", () => {
     await screen.findByText("Bitcoin price");
     await user.click(sidebar().getByRole("button", { name: "Policy" }));
     expect(
-      await screen.findByText(/the policy cannot be read: unknown fragment/),
+      await screen.findByText(/The policy cannot be read: unknown fragment\./),
     ).toBeInTheDocument();
     expect(screen.getByText("The policy could not be loaded.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
@@ -2174,7 +2175,9 @@ describe("display settings", () => {
     const select = await screen.findByRole("combobox", { name: "Public server" });
     expect(select).toHaveTextContent("Automatic");
     expect(
-      screen.getByText("Every public server is tried in turn until one answers."),
+      screen.getByText(
+        "Every public server is tried in turn until one answers. With Live watch on, syncs go first to the server it listens to.",
+      ),
     ).toBeInTheDocument();
     // Every operator the core publishes, with its protocol on a second line.
     await user.click(select);
@@ -3312,7 +3315,7 @@ describe("electrum certificates", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await openSettings(user, "Network");
-    expect(await screen.findByRole("alert")).toHaveTextContent("vault i/o error: disk full");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
     // Beside the address it is about, not under the one still stored.
     expect(screen.getByLabelText("Host")).toHaveValue("node.example.org");
 
@@ -3339,12 +3342,12 @@ describe("electrum certificates", () => {
     const notice = await screen.findByRole("dialog", { name: "Backend not saved" });
     expect(notice).toHaveTextContent("ssl://node.example.org:50002");
     expect(notice).toHaveTextContent("as the Signet backend. The one before it stays in use.");
-    expect(within(notice).getByRole("alert")).toHaveTextContent("vault i/o error: disk full");
+    expect(within(notice).getByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
 
     await user.click(within(notice).getByRole("button", { name: "Open Network settings" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     // And it is still said under the button, beside its address.
-    expect(await screen.findByRole("alert")).toHaveTextContent("vault i/o error: disk full");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
     expect(screen.getByLabelText("Host")).toHaveValue("node.example.org");
   });
 
@@ -3408,7 +3411,7 @@ describe("electrum certificates", () => {
     await fillElectrumForm(user);
     await user.click(screen.getByRole("button", { name: "Save backend" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("vault i/o error: disk full");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     // Leaving now is no news: the user saw it.
     await user.click(sidebar().getByRole("button", { name: "Overview" }));
@@ -3828,7 +3831,7 @@ describe("a page that could not be read", () => {
 
     const failure = await screen.findByRole("alert");
     expect(failure).toHaveTextContent("This wallet could not be loaded.");
-    expect(failure).toHaveTextContent("the vault is busy");
+    expect(failure).toHaveTextContent("The vault is busy.");
     await user.click(within(failure).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Bitcoin price")).toBeInTheDocument();
   });
@@ -5409,7 +5412,7 @@ describe("the date of the last sync", () => {
       expect(failed).toHaveClass("text-pending");
       expect(value.querySelector("[data-glyph='alert-triangle']")).not.toBe(null);
       const status = within(screen.getByRole("region", { name: "Watch status" }));
-      expect(status.getByText(why)).toBeInTheDocument();
+      expect(status.getByText(sentence(why))).toBeInTheDocument();
       expect(status.queryByText(/^Last synced/)).not.toBeInTheDocument();
     });
 
