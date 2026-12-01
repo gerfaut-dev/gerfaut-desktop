@@ -2175,7 +2175,9 @@ describe("display settings", () => {
     const select = await screen.findByRole("combobox", { name: "Public server" });
     expect(select).toHaveTextContent("Automatic");
     expect(
-      screen.getByText("Every public server is tried in turn until one answers."),
+      screen.getByText(
+        "Every public server is tried in turn until one answers. With Live watch on, syncs go first to the server it listens to.",
+      ),
     ).toBeInTheDocument();
     // Every operator the core publishes, with its protocol on a second line.
     await user.click(select);

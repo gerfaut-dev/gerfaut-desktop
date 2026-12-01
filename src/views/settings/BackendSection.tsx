@@ -421,7 +421,7 @@ export function BackendSection({
             {
               value: "",
               label: "Automatic",
-              hint: "Every public Esplora instance, tried in turn",
+              hint: "Public servers, tried in turn",
             },
             ...(retiredChosen
               ? [
@@ -446,8 +446,9 @@ export function BackendSection({
           ]}
         />
         {!chosen && (
-          <p className="mt-1.5 font-ui text-xs text-muted">
-            Every public server is tried in turn until one answers.
+          <p className="mt-1.5 max-w-[65ch] text-pretty font-ui text-xs text-muted">
+            Every public server is tried in turn until one answers. With Live watch on, syncs
+            go first to the server it listens to.
           </p>
         )}
       </>
