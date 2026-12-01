@@ -640,6 +640,9 @@ export interface BackupBackendPreview {
   /** The host as a sync report names it, never a URL: one may carry
       credentials. */
   backend: string;
+  /** Read without encryption: Electrum over `tcp://` or Esplora over
+      `http://`, outside a `.onion`. The host alone does not say it. */
+  cleartext: boolean;
 }
 
 export interface BackupPreview {
@@ -652,6 +655,9 @@ export interface BackupPreview {
   /** The `host:port` of every Electrum certificate a restore would pin.
       Empty when the backup carries no settings. */
   electrum_hosts: string[];
+  /** The gap limit "apply node settings" would put in place, bounded
+      as the restore bounds it. Null when the backup carries none. */
+  gap_limit: number | null;
 }
 
 export interface ImportChoices {

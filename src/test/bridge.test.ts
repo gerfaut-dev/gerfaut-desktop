@@ -541,13 +541,18 @@ const backupWalletPreview = object<ipc.BackupWalletPreview>("BackupWalletPreview
   already_watched: bool,
   refused: nullable(str),
 });
-const backupBackendPreview = object<ipc.BackupBackendPreview>("BackupBackendPreview")({ network, backend: str });
+const backupBackendPreview = object<ipc.BackupBackendPreview>("BackupBackendPreview")({
+  network,
+  backend: str,
+  cleartext: bool,
+});
 const backupPreview = object<ipc.BackupPreview>("BackupPreview")({
   created_at: num,
   wallets: array(backupWalletPreview),
   has_settings: bool,
   backends: array(backupBackendPreview),
   electrum_hosts: array(str),
+  gap_limit: nullable(num),
 });
 const importChoices = object<ipc.ImportChoices>("ImportChoices")({
   indexes: nullable(array(num)),
