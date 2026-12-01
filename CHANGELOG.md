@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A wallet name too long for the sidebar shows in full in a tooltip, on the wallet button and in the wallet menu, when you point at it or reach it with the keyboard.
 - When you type your own Electrum server in Settings › Network, "Use TLS" follows the address, as it already did for a scanned one, until you set it yourself. It turns off on a port that usually runs without TLS, such as 50001, and for an onion address on any port but a TLS one such as 50002, since Tor already encrypts the connection. A line under the form says when and why.
 - The Receive page still opens on the first address no transaction has reached, in a block or in the mempool. If that address may have been shown before, because Gerfaut showed it from any button of the page, even before a restart, or because an address after it received a payment, a note under it says so, and New address goes to the first address Gerfaut has never shown. Every address the page shows counts as shown, including one reached with Next address, and a sync watches it.
+- A backup now remembers how far each wallet handed out receive addresses. Once restored, on this computer or another device, "New address" never offers one the other side already gave. A wallet you already watch moves up to it too, never back. A backup from an earlier version restores as before, from the first address.
+- Before a restore applies the node settings of a backup, it lists the gap limit they set, and marks "in the clear" a server that would be reached without TLS.
 
 ### Changed
 
@@ -50,6 +52,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In the Transactions list, a transaction with 6 confirmations or more shows a small grey check in place of the green "Confirmed" pill. The pill stays for what still moves: "Pending", then the count of confirmations for the first 5.
 - Under 6 confirmations, the pill shows a small pie next to the count, one sixth filled for each confirmation, in the lists and in a transaction's details. A screen reader says "3 of 6 confirmations".
 - The UTXOs list counts the confirmations of each coin: "Pending" while it waits, the pill with its pie under 6, then the same grey check.
+- An address, a transaction ID or a key cut in the middle is cut with one ellipsis character, "…", as everywhere else in the app, instead of three dots.
+- A reason given on its own, such as why a wallet or a transaction is refused, starts with a capital letter and ends with a full stop. A server name that opens it keeps its case.
+- Icons follow four sizes: 20 pixels in the interface, 16 in pills and labels, 14 for a state mark and 12 inside a pill. Icons of 13, 15 and 18 pixels are gone.
+- Under "Automatic" in Settings › Network, the hint says that public servers are tried in turn, Electrum ones included, and that with Live watch on, syncs go first to the server it listens to.
 
 ### Fixed
 
