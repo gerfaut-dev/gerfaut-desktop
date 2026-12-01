@@ -318,7 +318,7 @@ function PendingLine({ sats }: { sats: number }) {
   const figure = masked ? MASKED : formatAmountSigned(sats, unit);
   return (
     <p className="mt-2 flex items-center gap-1.5 tabular text-[13px] font-medium text-pending">
-      <Clock size={13} strokeWidth={1.5} aria-hidden />
+      <Clock size={14} strokeWidth={1.5} aria-hidden />
       <span>{figure}</span>
       <span className="sr-only">pending</span>
     </p>
@@ -373,7 +373,7 @@ function BalanceCard({
         <div className="flex-1" />
         <div className="-mx-2 mt-3 border-t border-border/60 pt-2">
           <LinkRow
-            icon={<Coins size={15} strokeWidth={1.5} aria-hidden />}
+            icon={<Coins size={16} strokeWidth={1.5} aria-hidden />}
             figure={
               firstSync
                 ? UNKNOWN
@@ -387,13 +387,13 @@ function BalanceCard({
             onClick={() => setView("utxos")}
           />
           <LinkRow
-            icon={<ArrowLeftRight size={15} strokeWidth={1.5} aria-hidden />}
+            icon={<ArrowLeftRight size={16} strokeWidth={1.5} aria-hidden />}
             figure={firstSync ? UNKNOWN : groupThousands(String(meta.cached.tx_count))}
             label={`transaction${!firstSync && meta.cached.tx_count === 1 ? "" : "s"}`}
             onClick={() => setView("transactions")}
           />
           <LinkRow
-            icon={<Route size={15} strokeWidth={1.5} aria-hidden />}
+            icon={<Route size={16} strokeWidth={1.5} aria-hidden />}
             figure={digest.figure}
             label={digest.label}
             hint={policy.data ? "policy" : undefined}
@@ -558,12 +558,12 @@ function ShortcutsCard() {
     <Card label="Shortcuts">
       <div className="-mx-2 -my-1">
         <LinkRow
-          icon={<Archive size={15} strokeWidth={1.5} aria-hidden />}
+          icon={<Archive size={16} strokeWidth={1.5} aria-hidden />}
           figure="Backup & sync"
           onClick={() => openSettings("backup")}
         />
         <LinkRow
-          icon={<Wallet size={15} strokeWidth={1.5} aria-hidden />}
+          icon={<Wallet size={16} strokeWidth={1.5} aria-hidden />}
           figure="Manage wallets"
           hint="rename, reorder, remove"
           onClick={() => openSettings("wallets")}

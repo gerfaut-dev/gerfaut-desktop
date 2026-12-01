@@ -53,7 +53,7 @@ function DisplayCard() {
   const quotedBy = chosen?.sources ?? [];
 
   return (
-    <SectionCard icon={<Coins size={18} strokeWidth={1.5} />} title="Display">
+    <SectionCard icon={<Coins size={20} strokeWidth={1.5} />} title="Display">
       <div className="flex flex-col gap-4">
         <SettingRow title="Unit" hint="Applies to every amount in the app.">
           <Segmented
@@ -126,7 +126,7 @@ function AppearanceCard() {
   const { theme, setTheme } = useUi();
 
   return (
-    <SectionCard icon={<SunMoon size={18} strokeWidth={1.5} />} title="Appearance">
+    <SectionCard icon={<SunMoon size={20} strokeWidth={1.5} />} title="Appearance">
       <SettingRow title="Theme">
         <Segmented
           label="Theme"
@@ -136,17 +136,17 @@ function AppearanceCard() {
             {
               value: "light",
               label: "Light",
-              icon: <Sun size={15} strokeWidth={1.5} />,
+              icon: <Sun size={16} strokeWidth={1.5} />,
             },
             {
               value: "dark",
               label: "Dark",
-              icon: <Moon size={15} strokeWidth={1.5} />,
+              icon: <Moon size={16} strokeWidth={1.5} />,
             },
             {
               value: "system",
               label: "System",
-              icon: <Monitor size={15} strokeWidth={1.5} />,
+              icon: <Monitor size={16} strokeWidth={1.5} />,
             },
           ]}
         />

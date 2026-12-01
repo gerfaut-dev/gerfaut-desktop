@@ -141,7 +141,7 @@ export function WalletsSection({
 
   return (
     <SectionCard
-      icon={<WalletIcon size={18} strokeWidth={1.5} />}
+      icon={<WalletIcon size={20} strokeWidth={1.5} />}
       title="Wallets"
     >
       <div className="mb-4 border-b border-border pb-4">

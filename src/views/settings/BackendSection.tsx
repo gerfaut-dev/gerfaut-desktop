@@ -546,7 +546,7 @@ export function BackendSection({
   return (
     <div>
       <SectionCard
-        icon={<Server size={18} strokeWidth={1.5} />}
+        icon={<Server size={20} strokeWidth={1.5} />}
         title={`Backend · ${networkLabel}`}
       >
         <fieldset className="flex flex-col gap-3">
@@ -1092,7 +1092,7 @@ function ScanButton({ onClick }: { onClick: () => void }) {
 function OnionNote() {
   return (
     <p className="mt-2 flex items-center gap-1.5 font-ui text-xs text-muted">
-      <OnionIcon size={13} />
+      <OnionIcon size={14} />
       A Tor hidden service: reached through Tor only.
     </p>
   );

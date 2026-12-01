@@ -218,7 +218,7 @@ export function ReceiveView({ walletId }: { walletId: string }) {
                     aria-hidden
                     className="absolute bottom-1.5 right-1.5 inline-flex size-6 items-center justify-center rounded-md bg-white/90 text-[#0d1317] opacity-0 shadow-[0_1px_2px_rgba(13,19,23,0.25)] transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
                   >
-                    <Maximize2 size={13} strokeWidth={1.75} />
+                    <Maximize2 size={14} strokeWidth={1.75} />
                   </span>
                 </button>
 

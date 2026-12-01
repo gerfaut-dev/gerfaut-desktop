@@ -13,14 +13,14 @@ import { sentence } from "../lib/sentence";
 export function SyncGlyph({ state }: { state: "failed" | "stale" }) {
   return state === "failed" ? (
     <AlertTriangle
-      size={13}
+      size={14}
       strokeWidth={1.5}
       aria-hidden
       data-glyph="alert-triangle"
       className="shrink-0"
     />
   ) : (
-    <ClockAlert size={13} strokeWidth={1.5} aria-hidden data-glyph="clock-alert" className="shrink-0" />
+    <ClockAlert size={14} strokeWidth={1.5} aria-hidden data-glyph="clock-alert" className="shrink-0" />
   );
 }
 

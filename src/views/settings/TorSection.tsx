@@ -130,7 +130,7 @@ export function TorSection({ tor }: { tor: TorSettings }) {
 
   return (
     <div>
-      <SectionCard icon={<OnionIcon size={18} />} title="Tor">
+      <SectionCard icon={<OnionIcon size={20} />} title="Tor">
         <p className="max-w-[65ch] text-pretty font-ui text-sm text-muted">
           {embedded
             ? "An address ending in .onion goes through Tor."

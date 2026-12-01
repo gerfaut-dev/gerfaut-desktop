@@ -41,24 +41,24 @@ import { AllWallets, TorRow } from "./SidebarStatus";
 
 /** The wallet pages of the sidebar: one word, one icon, every wallet. */
 const PAGES: { view: CanvasView; label: string; icon: ReactNode }[] = [
-  { view: "home", label: "Overview", icon: <House size={18} strokeWidth={1.5} aria-hidden /> },
+  { view: "home", label: "Overview", icon: <House size={20} strokeWidth={1.5} aria-hidden /> },
   {
     view: "transactions",
     label: "Transactions",
-    icon: <ArrowLeftRight size={18} strokeWidth={1.5} aria-hidden />,
+    icon: <ArrowLeftRight size={20} strokeWidth={1.5} aria-hidden />,
   },
-  { view: "utxos", label: "UTXOs", icon: <Coins size={18} strokeWidth={1.5} aria-hidden /> },
-  { view: "policy", label: "Policy", icon: <Route size={18} strokeWidth={1.5} aria-hidden /> },
-  { view: "receive", label: "Receive", icon: <QrCode size={18} strokeWidth={1.5} aria-hidden /> },
+  { view: "utxos", label: "UTXOs", icon: <Coins size={20} strokeWidth={1.5} aria-hidden /> },
+  { view: "policy", label: "Policy", icon: <Route size={20} strokeWidth={1.5} aria-hidden /> },
+  { view: "receive", label: "Receive", icon: <QrCode size={20} strokeWidth={1.5} aria-hidden /> },
   {
     view: "broadcast",
     label: "Broadcast",
-    icon: <Radio size={18} strokeWidth={1.5} aria-hidden />,
+    icon: <Radio size={20} strokeWidth={1.5} aria-hidden />,
   },
   {
     view: "export",
     label: "Export",
-    icon: <FileDown size={18} strokeWidth={1.5} aria-hidden />,
+    icon: <FileDown size={20} strokeWidth={1.5} aria-hidden />,
   },
 ];
 
@@ -202,7 +202,7 @@ export function Sidebar({
         {onLock && (
           <NavItem
             label="Lock"
-            icon={<Lock size={18} strokeWidth={1.5} aria-hidden />}
+            icon={<Lock size={20} strokeWidth={1.5} aria-hidden />}
             collapsed={collapsed}
             active={false}
             onClick={onLock}
@@ -210,7 +210,7 @@ export function Sidebar({
         )}
         <NavItem
           label="Settings"
-          icon={<Settings size={18} strokeWidth={1.5} aria-hidden />}
+          icon={<Settings size={20} strokeWidth={1.5} aria-hidden />}
           collapsed={collapsed}
           active={view === "settings"}
           onClick={() => setView("settings")}
@@ -221,7 +221,7 @@ export function Sidebar({
           describedBy={collapsed && lines.length > 0 ? syncLineId : undefined}
           icon={
             <span className="relative inline-flex">
-              <SpinIcon icon={RefreshCw} active={syncing} size={18} />
+              <SpinIcon icon={RefreshCw} active={syncing} size={20} />
               {/* Folded, the line below is gone: an old or failed sync
                   stays in sight as a mark on the icon, never as its
                   colour alone. */}
@@ -249,9 +249,9 @@ export function Sidebar({
           label={masked ? "Show amounts" : "Hide amounts"}
           icon={
             masked ? (
-              <EyeOff size={18} strokeWidth={1.5} aria-hidden className="text-primary" />
+              <EyeOff size={20} strokeWidth={1.5} aria-hidden className="text-primary" />
             ) : (
-              <Eye size={18} strokeWidth={1.5} aria-hidden />
+              <Eye size={20} strokeWidth={1.5} aria-hidden />
             )
           }
           collapsed={collapsed}
@@ -508,7 +508,7 @@ function WalletSwitcher({
       >
         {/* `data-icon` names the glyph for a test, which should not read
             a class. */}
-        <ActiveGlyph size={15} strokeWidth={1.5} data-icon={active?.icon ?? "wallet"} />
+        <ActiveGlyph size={16} strokeWidth={1.5} data-icon={active?.icon ?? "wallet"} />
       </span>
       {!collapsed && (
         <>
@@ -598,7 +598,7 @@ function WalletSwitcher({
                     )}
                   >
                     <Glyph
-                      size={15}
+                      size={16}
                       strokeWidth={1.5}
                       aria-hidden
                       data-icon={wallet.icon}
@@ -655,7 +655,7 @@ function WalletSwitcher({
             }}
             className="flex w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left font-ui text-sm text-muted transition-colors hover:bg-sunken/70 hover:text-text"
           >
-            <Plus size={15} strokeWidth={1.5} aria-hidden className="shrink-0" />
+            <Plus size={16} strokeWidth={1.5} aria-hidden className="shrink-0" />
             Add a wallet
           </button>
         </div>

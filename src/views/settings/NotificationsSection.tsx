@@ -105,7 +105,7 @@ export function NotificationsSection({
   const leftOut = leftOutOf(status);
 
   return (
-    <SectionCard icon={<Bell size={18} strokeWidth={1.5} />} title="Notifications">
+    <SectionCard icon={<Bell size={20} strokeWidth={1.5} />} title="Notifications">
       <div className="flex flex-col gap-4">
         <div>
           <SettingRow

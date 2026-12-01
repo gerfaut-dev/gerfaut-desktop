@@ -83,7 +83,7 @@ export function SettingsNav({
                   />
                 )}
                 <Icon
-                  size={18}
+                  size={20}
                   strokeWidth={1.5}
                   aria-hidden
                   className={clsx("shrink-0", current && "text-primary")}

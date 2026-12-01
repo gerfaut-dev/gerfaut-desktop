@@ -126,7 +126,7 @@ export function SecuritySection({ lock }: { lock: AppLock | null }) {
   };
 
   return (
-    <SectionCard icon={<Lock size={18} strokeWidth={1.5} />} title="Security">
+    <SectionCard icon={<Lock size={20} strokeWidth={1.5} />} title="Security">
       <div className="flex flex-col gap-4">
         <SettingRow
           title="App lock"
