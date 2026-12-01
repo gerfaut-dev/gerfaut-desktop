@@ -82,6 +82,39 @@ describe("the Tor mode", () => {
   });
 });
 
+describe("the SOCKS address", () => {
+  /** Leaving the field saves it, and the mode clicked at once saves
+      again before the vault has answered the first: the second carries
+      the address the field shows too. */
+  it("goes with a mode chosen right after it was typed", async () => {
+    const sent: unknown[] = [];
+    mockIPC((cmd, payload) => {
+      if (cmd === "tor_status") return STATUS;
+      if (cmd === "set_tor_settings") {
+        sent.push((payload as { settings: unknown }).settings);
+        return new Promise<void>(() => {});
+      }
+      return undefined;
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TorSection tor={{ mode: "auto", socks_proxy: null }} />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await waitFor(() => expect(radio("System Tor")).toBeEnabled());
+
+    await user.type(screen.getByLabelText("SOCKS address"), "127.0.0.1:9150");
+    await user.click(radio("System Tor"));
+
+    expect(sent).toEqual([
+      { mode: "auto", socks_proxy: "127.0.0.1:9150" },
+      { mode: "system", socks_proxy: "127.0.0.1:9150" },
+    ]);
+  });
+});
+
 /** A proxy on a loopback address that another account runs is not
     taken for the person's own Tor. The card says why, with the way
     out, and what it says follows what is at stake: amber when Gerfaut
