@@ -484,8 +484,10 @@ export type WalletSync = { wallet_id: string } & WalletSyncState;
 
 export type BackendConfig =
   /** `server` names one public operator; absent, every public Esplora
-      instance is tried in order. */
-  | { type: "public_esplora"; server?: string }
+      instance is tried in order. `tor`, only without `server`: the same
+      operators at their .onion addresses. The core leaves it out while
+      false, so a save of Automatic sends it back, or would turn it off. */
+  | { type: "public_esplora"; server?: string; tor?: boolean }
   /** `own_node`: the user said the server is their own node, and Live
       asks more of it. The core leaves it out while false, so it is sent
       back with every save of a custom server, or saving would turn it

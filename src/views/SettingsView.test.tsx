@@ -1324,6 +1324,150 @@ describe("this is my node", () => {
   });
 });
 
+describe("Automatic through Tor", () => {
+  const AUTOMATIC: Settings = { ...SETTINGS, backends: { mainnet: { type: "public_esplora" } } };
+  const ON: Settings = {
+    ...SETTINGS,
+    backends: { mainnet: { type: "public_esplora", tor: true } },
+  };
+
+  /** The catalogue of one named operator, and a test that answers. */
+  function mockServers() {
+    mockIPC((cmd) => {
+      if (cmd === "public_servers")
+        return [
+          {
+            id: "blockstream.info",
+            label: "blockstream.info",
+            protocol: "esplora",
+            url: "https://blockstream.info/api",
+            self_signed: false,
+          },
+        ];
+      if (cmd === "check_backend")
+        return coreCase<BackendCheck>("BackendCheck", "reached_esplora_over_tor");
+      return undefined;
+    });
+  }
+
+  const save = () => userEvent.setup().click(screen.getByRole("button", { name: "Save backend" }));
+  const tor = () => toggle("Through Tor");
+
+  it("is off by default, says what it does, and goes along once turned on", async () => {
+    mockServers();
+    const saved: BackendConfig[] = [];
+    renderBackend((config) => saved.push(config), AUTOMATIC);
+    const user = userEvent.setup();
+    expect(tor()).toHaveAttribute("aria-checked", "false");
+    expect(tor()).toHaveAccessibleDescription(
+      "The same servers, at their .onion addresses: syncs, Live watch, price and update checks. Without Tor, nothing goes out.",
+    );
+
+    await user.click(tor());
+    expect(tor()).toHaveAttribute("aria-checked", "true");
+    // The form's to change: nothing is stored before Save.
+    expect(saved).toEqual([]);
+    await save();
+    await waitFor(() => expect(saved).toEqual([{ type: "public_esplora", tor: true }]));
+    await waitFor(() => expect(useBackendSave.getState().tests.mainnet?.state).not.toBe("testing"));
+
+    await user.click(tor());
+    await save();
+    await waitFor(() => expect(saved.at(-1)).toEqual({ type: "public_esplora" }));
+    // Off, the field is gone, not false: the vault reads as before.
+    expect(saved.at(-1)).not.toHaveProperty("tor");
+  });
+
+  /** The core leaves the field out while off, and the form rebuilds the
+      config at every save: read back and sent back, or a save turns it
+      off without a word. */
+  it("is read back on, and stays on when the form is saved again", async () => {
+    mockServers();
+    const saved: BackendConfig[] = [];
+    renderBackend((config) => saved.push(config), ON);
+    const user = userEvent.setup();
+    expect(tor()).toHaveAttribute("aria-checked", "true");
+
+    // A trip through another source and back changes nothing stored.
+    await user.click(screen.getByRole("radio", { name: /my own esplora/i }));
+    expect(screen.queryByRole("switch", { name: "Through Tor" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /public api/i }));
+    await save();
+    await waitFor(() => expect(saved).toEqual([{ type: "public_esplora", tor: true }]));
+  });
+
+  it("goes with a named server, which is saved without Tor, and comes back with Automatic", async () => {
+    mockServers();
+    const saved: BackendConfig[] = [];
+    renderBackend((config) => saved.push(config), ON);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("combobox", { name: "Public server" }));
+    await user.click(await screen.findByRole("option", { name: /^blockstream\.info/ }));
+    expect(screen.queryByRole("switch", { name: "Through Tor" })).not.toBeInTheDocument();
+    await save();
+    await waitFor(() =>
+      expect(saved).toEqual([{ type: "public_esplora", server: "blockstream.info" }]),
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Public server" }));
+    await user.click(await screen.findByRole("option", { name: /Automatic/ }));
+    expect(tor()).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("is not offered for a server the catalogue no longer lists", async () => {
+    mockServers();
+    renderBackend(() => {}, {
+      ...SETTINGS,
+      backends: { mainnet: { type: "public_esplora", server: "electrum:retired.example.org" } },
+      retired_servers: { mainnet: "retired.example.org" },
+    });
+    expect(await screen.findByText(/is no longer offered/)).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Through Tor" })).not.toBeInTheDocument();
+  });
+
+  it("says why the core would not store it, in its words", async () => {
+    mockServers();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <BackendSection
+          network="mainnet"
+          settings={AUTOMATIC}
+          onSave={() =>
+            Promise.reject({
+              kind: "server",
+              message: "no public server of this network has an onion address",
+            })
+          }
+        />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(tor());
+    await save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No public server of this network has an onion address.",
+    );
+    // The refused choice stays on screen beside its reason.
+    expect(tor()).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("warns that a test through Tor takes longer", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "public_servers") return [];
+      if (cmd === "check_backend") return new Promise(() => {});
+      return undefined;
+    });
+    renderBackend(() => {}, ON);
+    await save();
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Testing the connection through Tor. This can take a minute or two.",
+      ),
+    );
+  });
+});
+
 // --- the sections --------------------------------------------------------
 
 /** What the core answers about Tor on a machine with no daemon. */

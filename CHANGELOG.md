@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Receive page still opens on the first address no transaction has reached, in a block or in the mempool. If that address may have been shown before, because Gerfaut showed it from any button of the page, even before a restart, or because an address after it received a payment, a note under it says so, and New address goes to the first address Gerfaut has never shown. Every address the page shows counts as shown, including one reached with Next address, and a sync watches it.
 - A backup now remembers how far each wallet handed out receive addresses. Once restored, on this computer or another device, "New address" never offers one the other side already gave. A wallet you already watch moves up to it too, never back. A backup from an earlier version restores as before, from the first address.
 - Before a restore applies the node settings of a backup, it lists the gap limit they set, and marks "in the clear" a server that would be reached without TLS.
+- "Through Tor" in Settings › Network, under the Automatic public server, reaches the same public servers at their .onion addresses: syncs, Live watch, the price and the update check go through Tor, and nothing goes out while Tor is out of reach. It is off by default, Save backend stores it, and choosing a named server leaves it out. A network with no public .onion server refuses it, and says so under Save backend.
 
 ### Changed
 
