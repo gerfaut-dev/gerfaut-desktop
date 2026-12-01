@@ -32,10 +32,11 @@ export function formatSats(sats: number): string {
   return `${sign}${groupThousands(String(Math.abs(sats)))} sats`;
 }
 
-/** Middle truncation, ends preserved: `bc1qxy...k9fz`. */
+/** Middle truncation, ends preserved: `bc1qxy…k9fz`. One character,
+    U+2026, the one CSS draws for `text-overflow: ellipsis`. */
 export function truncateMiddle(value: string, head = 6, tail = 4): string {
-  if (value.length <= head + tail + 3) return value;
-  return `${value.slice(0, head)}...${value.slice(-tail)}`;
+  if (value.length <= head + tail + 1) return value;
+  return `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
 /** Preview text for an OP_RETURN payload: the recognized protocol name

@@ -85,7 +85,7 @@ describe("TxDiagram", () => {
 
     // The input is named by its outpoint, index kept: an address does
     // not name one input among several.
-    expect(side("Inputs").getByTitle(TXID + ":0")).toHaveTextContent(/^0123456789\.\.\.abcdef:0$/);
+    expect(side("Inputs").getByTitle(TXID + ":0")).toHaveTextContent(/^0123456789…abcdef:0$/);
     expect(side("Inputs").getByText("0.00150210 BTC")).toBeInTheDocument();
     expect(side("Outputs").getByTitle(THEIRS)).toBeInTheDocument();
     expect(side("Outputs").getByText("0.00050000 BTC")).toBeInTheDocument();
@@ -286,11 +286,11 @@ describe("TxDiagram", () => {
 
 describe("shortenBranchLabel", () => {
   it("keeps the index of an outpoint, which is what names it", () => {
-    expect(shortenBranchLabel(`${TXID}:12`, 10, 6)).toBe("0123456789...abcdef:12");
+    expect(shortenBranchLabel(`${TXID}:12`, 10, 6)).toBe("0123456789…abcdef:12");
   });
 
   it("truncates anything else in the middle", () => {
-    expect(shortenBranchLabel(THEIRS, 10, 6)).toBe("tb1qrp33g0...ccfmv3");
+    expect(shortenBranchLabel(THEIRS, 10, 6)).toBe("tb1qrp33g0…ccfmv3");
   });
 
   it("leaves a label short enough to fit alone", () => {
