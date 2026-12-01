@@ -296,6 +296,18 @@ fn restrict_data_dir(dir: &std::path::Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The line said when the data directory could not be closed to other
+/// accounts. It names the directory alone, not the path to it, which
+/// carries the account name: the line ends up in logs that get shared.
+#[cfg(unix)]
+fn data_dir_left_open(dir: &std::path::Path, error: &std::io::Error) -> String {
+    let name = dir
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!("gerfaut: the data directory {name:?} stays open to other accounts: {error}")
+}
+
 /// A backup file the person picked: its name for the screen, its bytes
 /// as the base64 the core opens.
 #[derive(Debug, Clone, Serialize)]
@@ -1363,10 +1375,7 @@ fn open_vault(app: &tauri::AppHandle) -> CommandResult<()> {
     // vault key is not: it lives in the credential store.
     #[cfg(unix)]
     if let Err(error) = restrict_data_dir(&data_dir) {
-        eprintln!(
-            "gerfaut: the data directory {} stays open to other accounts: {error}",
-            data_dir.display()
-        );
+        eprintln!("{}", data_dir_left_open(&data_dir, &error));
     }
     let key = vault_key(&data_dir).map_err(|e| CommandError::new("vault", e))?;
     let manager = WalletManager::open(&data_dir, key)?;
@@ -1768,6 +1777,18 @@ mod tests {
         std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o755)).unwrap();
         super::restrict_data_dir(&data).unwrap();
         assert_eq!(mode(&data), 0o700);
+    }
+
+    /// The line about a directory left open names the directory, not
+    /// the path to it, which carries the account name.
+    #[cfg(unix)]
+    #[test]
+    fn a_data_dir_left_open_is_named_without_its_path() {
+        let dir = std::path::Path::new("/home/someone/.local/share/com.example.gerfaut");
+        let error = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let line = super::data_dir_left_open(dir, &error);
+        assert!(line.contains("\"com.example.gerfaut\""), "{line}");
+        assert!(!line.contains("someone"), "{line}");
     }
 
     /// A data directory that does not exist yet is made closed to
