@@ -86,8 +86,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A wallet whose last sync failed still says so after a restart, instead of showing its last good sync until the next attempt.
 - A transaction with an input whose final signature field is present but empty reads as not yet signed. It used to read as ready to broadcast, and no node would take it.
 - A mining reward paid to a watched address counts as immature until its 100th confirmation, as it already did in a descriptor wallet.
+- An Electrum server on an `.onion` address without TLS no longer carries the "in the clear" warning: Tor already encrypts the connection.
+- In Settings › Network, a Tor proxy typed just before choosing a mode is the one the mode uses. The mode used to go with the proxy saved before.
+- In a transaction's diagram, a box that folds several outputs is marked as yours only when every output in it is.
+- Locking Gerfaut with Ctrl+L while it opens no longer shows "Opening vault…" again before the lock screen.
+- The password field of a restore stays locked while the backup is being opened.
 
 ### Security
+
+- A wallet descriptor is copied only while Gerfaut is unlocked. A copy that was waiting when the lock fell is dropped, and nothing reaches the clipboard.
+- A backup file picked for a restore must be an ordinary file. A pipe or a device is refused at once, where reading it could hang the app.
+- When Gerfaut cannot close the data folder to other accounts, the message names the folder without its full path, which holds the account name.
 
 - An Esplora server on plain `http://`, other than a `.onion` one, now carries the same "in the clear" warning as an Electrum server without TLS: what Gerfaut asks it and what it answers travel unencrypted.
 - Gerfaut no longer takes the height of a block on a server's word. The work of a block proves it was mined, not where it sits, so a server could serve real blocks at heights of its own and make a payment look deeper than it is. On mainnet, the height of every server tip, and of the block of every confirmation that no checkpoint vouches for, is now proven by the block's own coinbase.

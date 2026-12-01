@@ -46,6 +46,11 @@ data-encoding = "2"
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 tauri-plugin-single-instance = "2.5"
 
+# The flag a picked backup is opened with, so that a pipe or a device
+# under that name is refused rather than waited on.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # The library the notification plugin posts with, called directly on
 # Linux: the plugin drops a notification's id on the desktop, and the id
 # is what lets a confirmation take the place of its pending notice.

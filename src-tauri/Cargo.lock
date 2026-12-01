@@ -2591,6 +2591,7 @@ dependencies = [
  "gerfaut-core",
  "keyring",
  "keyring-core",
+ "libc",
  "notify-rust",
  "rand 0.10.3",
  "serde",

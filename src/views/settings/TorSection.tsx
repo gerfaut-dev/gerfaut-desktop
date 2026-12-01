@@ -117,8 +117,12 @@ export function TorSection({ tor }: { tor: TorSettings }) {
     setRoute(null);
     setProblem(null);
     if (next.mode) setMode(next.mode);
+    // The proxy is the one the field shows: a mode picked right after
+    // typing one goes with it, even before the vault has answered the
+    // save that leaving the field made.
+    const typed = proxy.trim();
     save.mutate(
-      { mode, socks_proxy: tor.socks_proxy, ...next },
+      { mode, socks_proxy: typed === "" ? null : typed, ...next },
       {
         onError: (error) => {
           setMode(tor.mode);

@@ -296,6 +296,18 @@ fn restrict_data_dir(dir: &std::path::Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The line said when the data directory could not be closed to other
+/// accounts. It names the directory alone, not the path to it, which
+/// carries the account name: the line ends up in logs that get shared.
+#[cfg(unix)]
+fn data_dir_left_open(dir: &std::path::Path, error: &std::io::Error) -> String {
+    let name = dir
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!("gerfaut: the data directory {name:?} stays open to other accounts: {error}")
+}
+
 /// A backup file the person picked: its name for the screen, its bytes
 /// as the base64 the core opens.
 #[derive(Debug, Clone, Serialize)]
@@ -1177,6 +1189,25 @@ async fn pick_backup_file(
     read_picked_backup(&state, &path).map(Some)
 }
 
+/// Opens `path` for reading when it is a regular file, and answers
+/// `None` for anything else: a pipe, a socket, a device. On Unix it is
+/// opened without waiting on a pipe, and judged on the file opened
+/// rather than on the name, which could change in between.
+fn open_regular_file(path: &std::path::Path) -> std::io::Result<Option<std::fs::File>> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Ok(None);
+    }
+    Ok(Some(file))
+}
+
 /// Reads the file an open dialog settled on, if the app is still open:
 /// the lock may have fallen while the dialog was up, and what the file
 /// holds is not handed to a renderer behind the curtain.
@@ -1188,8 +1219,14 @@ fn read_picked_backup(state: &AppState, path: &std::path::Path) -> CommandResult
         |e: std::io::Error| internal(format!("could not read {}: {e}", path.display()));
     let limit = gerfaut_core::backup::MAX_BACKUP_TEXT;
     let mut bytes = Vec::new();
-    std::fs::File::open(path)
+    open_regular_file(path)
         .map_err(unreadable)?
+        .ok_or_else(|| {
+            CommandError::new(
+                "invalid_input",
+                "only a file can be read as a Gerfaut backup",
+            )
+        })?
         .take(limit as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(unreadable)?;
@@ -1338,10 +1375,7 @@ fn open_vault(app: &tauri::AppHandle) -> CommandResult<()> {
     // vault key is not: it lives in the credential store.
     #[cfg(unix)]
     if let Err(error) = restrict_data_dir(&data_dir) {
-        eprintln!(
-            "gerfaut: the data directory {} stays open to other accounts: {error}",
-            data_dir.display()
-        );
+        eprintln!("{}", data_dir_left_open(&data_dir, &error));
     }
     let key = vault_key(&data_dir).map_err(|e| CommandError::new("vault", e))?;
     let manager = WalletManager::open(&data_dir, key)?;
@@ -1743,6 +1777,18 @@ mod tests {
         std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o755)).unwrap();
         super::restrict_data_dir(&data).unwrap();
         assert_eq!(mode(&data), 0o700);
+    }
+
+    /// The line about a directory left open names the directory, not
+    /// the path to it, which carries the account name.
+    #[cfg(unix)]
+    #[test]
+    fn a_data_dir_left_open_is_named_without_its_path() {
+        let dir = std::path::Path::new("/home/someone/.local/share/com.example.gerfaut");
+        let error = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let line = super::data_dir_left_open(dir, &error);
+        assert!(line.contains("\"com.example.gerfaut\""), "{line}");
+        assert!(!line.contains("someone"), "{line}");
     }
 
     /// A data directory that does not exist yet is made closed to
@@ -2244,6 +2290,65 @@ mod tests {
         let backup = super::read_picked_backup(&state, &picked).unwrap();
         assert_eq!(backup.name, "backup.gerfaut");
         assert_eq!(backup.data, data_encoding::BASE64.encode(b"sealed"));
+    }
+
+    /// A pipe picked in the dialog is refused at once, without waiting
+    /// for something to write into it.
+    #[cfg(unix)]
+    #[test]
+    fn a_picked_pipe_is_refused_without_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
+        let state = AppState {
+            manager,
+            locked: AtomicBool::new(false),
+            live: crate::live::LiveAlerts::default(),
+        };
+        let files = tempfile::tempdir().unwrap();
+        let pipe = files.path().join("backup.gerfaut");
+        let name = std::ffi::CString::new(pipe.as_os_str().as_encoded_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+
+        let (sender, answer) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(super::read_picked_backup(&state, &pipe).map(|_| ()));
+        });
+        let refused = answer
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the read waited on the pipe")
+            .unwrap_err();
+        assert_eq!(refused.kind, "invalid_input");
+    }
+
+    /// Behind the lock the clipboard is not even opened; open again,
+    /// the copy goes through to it.
+    #[test]
+    fn a_sensitive_copy_waits_for_the_lock_to_open() {
+        use crate::clipboard::{SensitiveClipboard, copy_while_unlocked};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (state, runtime) = locked_state(dir.path());
+        let opened = std::sync::Arc::new(AtomicUsize::new(0));
+        let counter = opened.clone();
+        let clipboard = SensitiveClipboard::opening(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Err("no clipboard here".into())
+        });
+
+        let refused = copy_while_unlocked(&state, &clipboard, "wpkh(...)").unwrap_err();
+        assert_eq!(refused.kind, "locked");
+        assert_eq!(opened.load(Ordering::SeqCst), 0);
+
+        assert!(
+            runtime
+                .block_on(super::verify_lock(&state, "246813"))
+                .unwrap()
+                .unlocked
+        );
+        let failed = copy_while_unlocked(&state, &clipboard, "wpkh(...)").unwrap_err();
+        assert_ne!(failed.kind, "locked");
+        assert_eq!(opened.load(Ordering::SeqCst), 1);
     }
 
     /// Shutting a vault with no lock on it would leave no secret to

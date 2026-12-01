@@ -75,7 +75,19 @@ export function isPlainHttp(url: string): boolean {
     return false;
   }
   if (parsed.protocol !== "http:") return false;
-  return !parsed.hostname.toLowerCase().replace(/\.$/, "").endsWith(".onion");
+  return !isOnionHost(parsed.hostname);
+}
+
+/** Whether a host is a Tor hidden service, which Tor carries encrypted
+    whatever runs inside. */
+function isOnionHost(host: string): boolean {
+  return host.trim().toLowerCase().replace(/\.$/, "").endsWith(".onion");
+}
+
+/** Whether an Electrum server is read in the clear: TLS off, outside
+    Tor. An onion with TLS off is not: Tor already encrypts it. */
+export function isPlainElectrum(host: string, tls: boolean): boolean {
+  return !tls && !isOnionHost(host);
 }
 
 export function buildElectrumUrl(host: string, port: string, tls: boolean): string {
@@ -542,7 +554,8 @@ export function BackendSection({
   };
 
   const inTheClear =
-    (kind === "custom_electrum" && !tls) || (kind === "custom_esplora" && isPlainHttp(esploraUrl));
+    (kind === "custom_electrum" && isPlainElectrum(host, tls)) ||
+    (kind === "custom_esplora" && isPlainHttp(esploraUrl));
 
   return (
     <div>

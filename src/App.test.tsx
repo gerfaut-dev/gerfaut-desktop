@@ -4631,6 +4631,59 @@ describe("the app lock", () => {
     expect(client.getQueryData(["live-limits"])).toEqual(limits);
   });
 
+  it("Ctrl+L keeps the startup answer, so the lock screen comes straight up", async () => {
+    let asked = 0;
+    mockIPC((cmd) => {
+      switch (cmd) {
+        case "startup_failure":
+          asked += 1;
+          return null;
+        case "lock_app":
+        case "set_app_pref":
+          return undefined;
+        case "get_settings":
+          return LOCKED;
+        case "app_lock":
+          return LOCKED.app_lock;
+        case "verify_app_lock":
+          return { unlocked: true, failures: 0, retry_after_secs: 0 };
+        case "list_wallets":
+          return [WALLET];
+        case "wallet_snapshot":
+          return SNAPSHOT;
+        case "utxos":
+          return [];
+        case "receive_addresses":
+          return receiveEntries(0);
+        case "fetch_price_history":
+          return PRICE_HISTORY;
+        case "price_table":
+          return PRICE_TABLE;
+        case "sync_all":
+          return { reports: [], failures: [] };
+        default:
+          throw new Error(`unexpected command ${cmd}`);
+      }
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <App />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("PIN"), "1234");
+    await user.click(screen.getByRole("button", { name: /unlock/i }));
+    await screen.findByRole("navigation", { name: "Navigation" });
+
+    await user.keyboard("{Control>}l{/Control}");
+    expect(screen.queryByText("Opening vault…")).not.toBeInTheDocument();
+    await screen.findByText("Locked");
+    expect(client.getQueryData(["startup"])).toBeNull();
+    expect(asked).toBe(1);
+  });
+
   it("asks the vault about its own network from the first read after an unlock", async () => {
     // The settings answered behind the lock carry the vault's network,
     // and that is what the first list and the first sync go out with.

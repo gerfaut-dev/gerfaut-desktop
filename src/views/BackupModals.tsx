@@ -131,6 +131,7 @@ function PasswordField({
   onChange,
   inputRef,
   describedBy,
+  disabled = false,
 }: {
   id: string;
   label: string;
@@ -143,6 +144,8 @@ function PasswordField({
       live region cannot promise for a panel that appears at the same
       moment as the text inside it. */
   describedBy?: string;
+  /** Held while what the password was typed for is under way. */
+  disabled?: boolean;
 }) {
   const [hidden, setHidden] = useState(true);
   return (
@@ -157,8 +160,9 @@ function PasswordField({
           value={value}
           autoComplete="off"
           spellCheck={false}
+          disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
-          className="field-focus h-11 w-full rounded-sm border border-transparent bg-sunken px-3 pr-11 font-ui text-sm text-text"
+          className="field-focus h-11 w-full rounded-sm border border-transparent bg-sunken px-3 pr-11 font-ui text-sm text-text disabled:opacity-60"
         />
         <span className="absolute right-1 top-1/2 -translate-y-1/2">
           <IconButton
@@ -596,6 +600,7 @@ export function BackupRestoreModal({
             label="Password"
             value={password}
             inputRef={passwordRef}
+            disabled={previewBackup.isPending}
             describedBy={from ? "restore-source" : undefined}
             onChange={(value) => {
               setPassword(value);

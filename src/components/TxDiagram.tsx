@@ -89,7 +89,7 @@ function fold(branches: TxBranch[], side: Side): Row[] {
     : rest.reduce((total, branch) => total + (branch.amount ?? 0), 0);
   return [
     ...branches.slice(0, MAX_ROWS - 1).map((branch): Row => ({ kind: "branch", branch })),
-    { kind: "more", count: rest.length, amount, isMine: rest.some((b) => b.isMine), side },
+    { kind: "more", count: rest.length, amount, isMine: rest.every((b) => b.isMine), side },
   ];
 }
 

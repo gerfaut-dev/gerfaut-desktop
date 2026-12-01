@@ -18,6 +18,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ipc } from "../lib/ipc";
 import { motionMs } from "../lib/motion";
+import { isLockedError } from "./lock";
 import { useUi } from "./store";
 
 /** How long the button shows its check mark, as the address chip does:
@@ -51,7 +52,10 @@ async function write(text: string, sensitive: boolean): Promise<Copied> {
   if (sensitive) {
     try {
       return { kept: false, seconds: await ipc.copySensitive(text) };
-    } catch {
+    } catch (error) {
+      // Refused because the lock fell meanwhile: nothing is copied, the
+      // plain clipboard included.
+      if (isLockedError(error)) return null;
       // The system clipboard would not open on that side: the plain one
       // takes it, and the toast says nothing will clear it.
     }
