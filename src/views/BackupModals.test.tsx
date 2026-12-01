@@ -496,6 +496,34 @@ describe("restoring a backup", () => {
     expect(screen.getByRole("button", { name: /open backup/i })).toBeDisabled();
   });
 
+  it("holds the password while the backup is being opened with it", async () => {
+    let answer: (error: unknown) => void = () => {};
+    mockIPC((cmd) => {
+      switch (cmd) {
+        case "pick_backup_file":
+          return PICKED;
+        case "preview_backup":
+          return new Promise((_, reject) => {
+            answer = reject;
+          });
+        default:
+          throw new Error(`unexpected command ${cmd}`);
+      }
+    });
+    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: /open a file/i }));
+    await screen.findByText(/Backup read from/);
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: /open backup/i }));
+
+    await waitFor(() => expect(screen.getByLabelText("Password")).toBeDisabled());
+    answer({ kind: "wrong_key", message: "vault decryption failed: wrong key or corrupted file" });
+    await screen.findByText("Wrong password, or the file is damaged.");
+    expect(screen.getByLabelText("Password")).toBeEnabled();
+  });
+
   it("says a file that is not a backup is not one", async () => {
     // A picture, a vault, a QR code of something else: the password is
     // not in question, and saying it is would send someone retyping a
