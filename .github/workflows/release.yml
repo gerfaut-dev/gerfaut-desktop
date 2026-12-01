@@ -156,6 +156,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      # A tag on a commit that never reached main is not a release: the
+      # build ran, but nothing is drafted. Read through the API with this
+      # job's token; nothing is checked out.
+      - name: Check the tag is on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
+          case "$status" in
+            ahead | identical) echo "$GITHUB_REF_NAME ($GITHUB_SHA) is on main" ;;
+            *) echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main ($status)"; exit 1 ;;
+          esac
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gerfaut-desktop-release
