@@ -48,6 +48,10 @@ export interface TestedBackend {
   protocol: "electrum" | "esplora";
   /** A Tor hidden service: the wait is longer, and says so. */
   onion: boolean;
+  /** One of Gerfaut's public servers, a chosen one or the automatic
+      rotation: its form has no host, port or TLS to fix, so its advice
+      names none. */
+  publicServer: boolean;
 }
 
 /** The test of a network's stored backend: under way, or what it found.
@@ -171,6 +175,7 @@ export function cancelBackendTest(network: Network) {
   putTest(network, {
     protocol: test.protocol,
     onion: test.onion,
+    publicServer: test.publicServer,
     state: "done",
     check: { outcome: "cancelled" },
   });

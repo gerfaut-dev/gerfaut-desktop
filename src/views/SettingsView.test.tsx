@@ -555,6 +555,121 @@ describe("testing the backend once saved", () => {
     expect(screen.getByRole("button", { name: "Test again" })).toBeInTheDocument();
   });
 
+  it.each<[string, BackendConfig, BackendCheck, string]>([
+    [
+      "a name that does not resolve",
+      ELECTRUM,
+      failed({ problem: "host_not_found" }),
+      "This name does not resolve. Check the spelling of the host.",
+    ],
+    [
+      "an Electrum port that expects TLS",
+      ELECTRUM,
+      failed({ problem: "needs_tls" }),
+      "This port expects TLS. Turn TLS on.",
+    ],
+    [
+      "an Esplora address that expects HTTPS",
+      ESPLORA,
+      failed({ host: "node.local", problem: "needs_tls" }),
+      "This address expects HTTPS. Use https:// instead.",
+    ],
+    [
+      "a certificate Electrum has to review",
+      ELECTRUM,
+      failed({ problem: "certificate" }),
+      "The server's certificate is not accepted. Press Save backend to review it.",
+    ],
+    [
+      "something else than Electrum on the port",
+      ELECTRUM,
+      failed({ problem: "not_electrum" }),
+      "Something answers on this port, but not an Electrum server. Check the port: Electrum often uses 50001, or 50002 with TLS.",
+    ],
+    [
+      "something else than Esplora at the address",
+      ESPLORA,
+      failed({ host: "node.local", problem: "not_esplora" }),
+      "Something answers at this address, but not an Esplora API. Check the URL, path included: it often ends in /api.",
+    ],
+    [
+      "a server that does not answer",
+      ELECTRUM,
+      failed({ problem: "no_answer" }),
+      "The server does not answer. Check the address, and that this device can reach it: same network, VPN or firewall.",
+    ],
+  ])("keeps the personal backend's own words for %s", async (_, config, check, advice) => {
+    const core = mockCheckIpc();
+    renderStored(config);
+    const user = userEvent.setup();
+    await user.click(save());
+    await core.answer(check);
+
+    expect(status()).toHaveTextContent(advice);
+  });
+
+  /** A public server's form has no host, port, TLS or path: advice that
+      names one asks for a gesture the person cannot make. */
+  const FORM_WORDS = /\b(port|TLS|HTTPS|host|spelling|URL|path|address|VPN)\b|https?:\/\/|\/api/i;
+  const PUBLIC_SERVERS: [string, BackendConfig][] = [
+    ["the automatic rotation", { type: "public_esplora" }],
+    ["a chosen server", { type: "public_esplora", server: "blockstream.info" }],
+  ];
+
+  describe.each(PUBLIC_SERVERS)("a failure of %s", (_, config) => {
+    it.each<[string, Partial<Extract<BackendCheck, { outcome: "failed" }>>]>([
+      ["a name that does not resolve", { problem: "host_not_found" }],
+      ["a refused connection", { problem: "refused" }],
+      ["no answer", { problem: "no_answer" }],
+      ["no answer from an onion service", { problem: "no_answer", tor: true }],
+      ["a port without TLS", { problem: "not_tls" }],
+      ["a port that expects TLS", { problem: "needs_tls" }],
+      ["an answer that is not Electrum", { problem: "not_electrum" }],
+      ["an answer that is not Esplora", { problem: "not_esplora" }],
+      ["a certificate that is not accepted", { problem: "certificate" }],
+    ])("asks for nothing the form lacks, for %s", async (__, fields) => {
+      const core = mockCheckIpc();
+      renderStored(config);
+      const user = userEvent.setup();
+      await user.click(save());
+      await core.answer(failed({ host: "", ...fields }));
+
+      const notice = status().textContent ?? "";
+      expect(notice).not.toMatch(FORM_WORDS);
+      expect(notice).toContain("choose another public server");
+    });
+
+    it("points at the connection when the server cannot be reached", async () => {
+      const core = mockCheckIpc();
+      renderStored(config);
+      const user = userEvent.setup();
+      await user.click(save());
+      await core.answer(failed({ host: "", problem: "no_answer" }));
+
+      expect(status()).toHaveTextContent("Check this device's internet connection");
+    });
+
+    it("points at another network when something may answer in the server's place", async () => {
+      const core = mockCheckIpc();
+      renderStored(config);
+      const user = userEvent.setup();
+      await user.click(save());
+      await core.answer(failed({ host: "", problem: "certificate" }));
+
+      expect(status()).toHaveTextContent("try another network");
+    });
+
+    it("keeps the sentence of a problem that is not about the form", async () => {
+      const core = mockCheckIpc();
+      renderStored(config);
+      const user = userEvent.setup();
+      await user.click(save());
+      await core.answer(failed({ host: "", problem: "bad_chain" }));
+
+      expect(status()).toHaveTextContent("The server's chain does not hold up. Use another server.");
+    });
+  });
+
   /** A backend that does not work costs no funds and tells no one
       anything: amber, the colour of what is worth reading, not red. */
   it("reads a failure in amber, never in red", async () => {
