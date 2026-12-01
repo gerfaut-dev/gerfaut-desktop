@@ -1043,7 +1043,7 @@ describe("overview", () => {
     const page = within(await screen.findByRole("main"));
     expect(await page.findByText("Sync failed")).toBeInTheDocument();
     expect(screen.getByText("Sync failed: showing the last known balance.")).toBeInTheDocument();
-    expect(screen.getByText("Mempool.space: connection timed out.")).toBeInTheDocument();
+    expect(screen.getByText("mempool.space: connection timed out.")).toBeInTheDocument();
   });
 
   it("shows why a sync failed under the status", async () => {
