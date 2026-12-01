@@ -2246,6 +2246,37 @@ mod tests {
         assert_eq!(backup.data, data_encoding::BASE64.encode(b"sealed"));
     }
 
+    /// Behind the lock the clipboard is not even opened; open again,
+    /// the copy goes through to it.
+    #[test]
+    fn a_sensitive_copy_waits_for_the_lock_to_open() {
+        use crate::clipboard::{SensitiveClipboard, copy_while_unlocked};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (state, runtime) = locked_state(dir.path());
+        let opened = std::sync::Arc::new(AtomicUsize::new(0));
+        let counter = opened.clone();
+        let clipboard = SensitiveClipboard::opening(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Err("no clipboard here".into())
+        });
+
+        let refused = copy_while_unlocked(&state, &clipboard, "wpkh(...)").unwrap_err();
+        assert_eq!(refused.kind, "locked");
+        assert_eq!(opened.load(Ordering::SeqCst), 0);
+
+        assert!(
+            runtime
+                .block_on(super::verify_lock(&state, "246813"))
+                .unwrap()
+                .unlocked
+        );
+        let failed = copy_while_unlocked(&state, &clipboard, "wpkh(...)").unwrap_err();
+        assert_ne!(failed.kind, "locked");
+        assert_eq!(opened.load(Ordering::SeqCst), 1);
+    }
+
     /// Shutting a vault with no lock on it would leave no secret to
     /// come back with: the window would have to be closed.
     #[test]
