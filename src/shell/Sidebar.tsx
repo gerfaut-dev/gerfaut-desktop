@@ -121,9 +121,9 @@ export function Sidebar({
       className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-sunken/60 hover:text-text"
     >
       {collapsed ? (
-        <PanelLeftOpen size={17} strokeWidth={1.5} aria-hidden />
+        <PanelLeftOpen size={20} strokeWidth={1.5} aria-hidden />
       ) : (
-        <PanelLeftClose size={17} strokeWidth={1.5} aria-hidden />
+        <PanelLeftClose size={20} strokeWidth={1.5} aria-hidden />
       )}
     </button>
   );
