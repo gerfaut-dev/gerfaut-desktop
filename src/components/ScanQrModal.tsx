@@ -4,6 +4,7 @@ import type { InputWarning, QrProgress } from "../lib/ipc";
 import { beginExcursion } from "../lib/excursion";
 import { ipc, isKind, materialRefusal } from "../lib/ipc";
 import { Modal } from "./Modal";
+import { sentence } from "../lib/sentence";
 
 type ScanState =
   | { phase: "starting" }
@@ -216,7 +217,7 @@ export function ScanQrModal({
             }
             // The core's sentence, which says what it saw and what to show
             // instead, or the screen's for a private key.
-            giveUp(materialRefusal(err, privateKeyRef.current));
+            giveUp(sentence(materialRefusal(err, privateKeyRef.current)));
           }
           again = false;
           frame = nextWaiting();

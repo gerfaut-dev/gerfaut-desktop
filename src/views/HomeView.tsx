@@ -51,6 +51,7 @@ import { useNow } from "../state/clock";
 import { useWalletSync } from "../state/walletSync";
 import { failureOf, freshnessOf, isFirstSync } from "../lib/syncState";
 import type { Freshness } from "../lib/syncState";
+import { sentence } from "../lib/sentence";
 
 const RANGE_LABEL: Record<PriceRange, string> = {
   day: "1D",
@@ -227,7 +228,7 @@ function WalletTitle({ meta }: { meta: WalletMeta }) {
           close();
         },
         onError: (failure) => {
-          setError(plainMessage(failure));
+          setError(sentence(plainMessage(failure)));
           close();
         },
       },

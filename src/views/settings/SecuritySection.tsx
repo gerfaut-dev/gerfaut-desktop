@@ -10,6 +10,7 @@ import { useLock } from "../../state/lock";
 import { useClearAppLock, useSetAppLock } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { FieldLabel, SaveFailure, SectionCard, Segmented, SettingRow, Toggle } from "./primitives";
+import { sentence } from "../../lib/sentence";
 
 /** A secret field, hidden as it is typed. `problem` names the line
     that says what is wrong with it, read out with the field. */
@@ -110,7 +111,7 @@ export function SecuritySection({ lock }: { lock: AppLock | null }) {
       showToast(dialog === "change" ? "Setting saved" : "App lock on");
       close();
     } catch (error) {
-      setProblem(plainMessage(error));
+      setProblem(sentence(plainMessage(error)));
     }
   };
 
@@ -120,7 +121,7 @@ export function SecuritySection({ lock }: { lock: AppLock | null }) {
       showToast("App lock off");
       close();
     } catch (error) {
-      setProblem(plainMessage(error));
+      setProblem(sentence(plainMessage(error)));
     }
   };
 

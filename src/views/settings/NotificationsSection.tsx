@@ -18,6 +18,7 @@ import {
 import { useWallets } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { SaveFailure, SectionCard, SettingRow, Toggle } from "./primitives";
+import { sentence } from "../../lib/sentence";
 
 /** What the live watch leaves to the syncs when it is short of room, and
     the way out: a node of one's own, where it follows ten times more,
@@ -148,7 +149,7 @@ export function NotificationsSection({
             </span>
           </p>
           {notifyNewTx && status?.state === "reconnecting" && status.detail && (
-            <p className="mt-1 break-words font-ui text-xs text-muted">{status.detail}</p>
+            <p className="mt-1 break-words font-ui text-xs text-muted">{sentence(status.detail)}</p>
           )}
           {notifyNewTx && status && leftOut && (
             <ShortOfRoomNote status={status} leftOut={leftOut} />

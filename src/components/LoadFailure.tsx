@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide-react";
 import { errorMessage } from "../lib/ipc";
 import { Button } from "./Button";
+import { sentence } from "../lib/sentence";
 
 /** A page whose data could not be read: what failed, in the core's
     words, and a way to ask again. The bare line it replaces gave no
@@ -26,7 +27,7 @@ export function LoadFailure({
       <p className="font-ui text-sm text-text">{what} could not be loaded.</p>
       {error !== null && error !== undefined && (
         <p className="mt-1 max-w-xl break-words font-ui text-xs text-muted">
-          {errorMessage(error)}
+          {sentence(errorMessage(error))}
         </p>
       )}
       <Button variant="primary" className="mt-3" icon={RefreshCw} busy={retrying} onClick={onRetry}>

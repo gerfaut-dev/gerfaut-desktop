@@ -26,6 +26,7 @@ import {
 import { useSyncAll } from "../state/queries";
 import { useUi } from "../state/store";
 import { FieldLabel, Segmented, Toggle } from "./settings/primitives";
+import { sentence } from "../lib/sentence";
 
 /** What a restore says when the backup does not open, by the core's
     code. The cipher cannot tell a wrong password from a file altered
@@ -234,7 +235,7 @@ export function BackupExportModal({
       setBundle(made);
     } catch (error) {
       if (!openRef.current) return;
-      setProblem(plainMessage(error));
+      setProblem(sentence(plainMessage(error)));
     }
   };
 
@@ -246,7 +247,7 @@ export function BackupExportModal({
       if (!written) return;
       showToast("Backup saved");
     } catch (error) {
-      showToast(plainMessage(error));
+      showToast(sentence(plainMessage(error)));
     }
   };
 
@@ -479,7 +480,7 @@ export function BackupRestoreModal({
       case "newer_format":
         return NEWER_BACKUP;
       default:
-        return error.message;
+        return sentence(error.message);
     }
   };
 
