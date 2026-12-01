@@ -407,7 +407,7 @@ export function useExportCsv() {
 }
 
 /** Whether a price was not asked because Tor is required and cannot
-    be had: with an onion backend the core sends nothing in the clear. */
+    be had: with a backend through Tor the core sends nothing in the clear. */
 export function torDown(error: unknown): boolean {
   return isKind(error, "tor");
 }
@@ -525,7 +525,7 @@ export function shownSeries(
  *
  *  `enabled` is the fiat setting and nothing else. A price request is a
  *  request to a third party from this machine at the moment Gerfaut
- *  opened, in the clear unless a backend is a `.onion` address, when
+ *  opened, in the clear unless a backend goes through Tor, when
  *  the core sends it through Tor. Fiat display is off by default
  *  because of exactly that, so the chart asks for nothing until the
  *  setting says yes. */

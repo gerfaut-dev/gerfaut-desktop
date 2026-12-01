@@ -320,7 +320,7 @@ const policySnapshot = object<ipc.PolicySnapshot>("PolicySnapshot")({
 // --- servers, Tor, lock ------------------------------------------------------
 
 const backendConfig = tagged<ipc.BackendConfig>("BackendConfig")("type", {
-  public_esplora: { server: optional(str) },
+  public_esplora: { server: optional(str), tor: optional(bool) },
   custom_esplora: { url: str, own_node: optional(bool) },
   custom_electrum: { url: str, own_node: optional(bool) },
 });

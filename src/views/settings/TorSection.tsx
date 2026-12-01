@@ -25,9 +25,10 @@ const HINT: Record<TorMode, string> = {
 
 /** The price takes the route of the syncs, as the update check does:
     the core sends it through Tor as soon as a backend, on any network,
-    is an onion address, and not at all while Tor cannot be had. */
+    goes through Tor (an onion address, or Automatic through Tor), and
+    not at all while Tor cannot be had. */
 export const PRICE_ROUTE =
-  "When a backend is a .onion address, the price goes through Tor too, or is not fetched while Tor is out of reach.";
+  "When a backend goes through Tor, the price does too, or is not fetched while Tor is out of reach.";
 
 /** What the card says of a proxy on this machine that another account
     runs, or that Gerfaut cannot tell the owner of, or null when there
@@ -60,7 +61,8 @@ export function proxyOwnerNote(
   return null;
 }
 
-/** The settings card for how `.onion` backends reach Tor. */
+/** The settings card for how backends reach Tor: a `.onion` address,
+    or Automatic through Tor. */
 export function TorSection({ tor }: { tor: TorSettings }) {
   const client = useQueryClient();
   const [proxy, setProxy] = useState(tor.socks_proxy ?? "");
@@ -137,8 +139,8 @@ export function TorSection({ tor }: { tor: TorSettings }) {
       <SectionCard icon={<OnionIcon size={20} />} title="Tor">
         <p className="max-w-[65ch] text-pretty font-ui text-sm text-muted">
           {embedded
-            ? "An address ending in .onion goes through Tor."
-            : "An address ending in .onion goes through Tor. This build has no Tor of its own: start Tor or the Tor Browser first."}{" "}
+            ? "A .onion address goes through Tor, and so do the public servers with Through Tor on."
+            : "A .onion address goes through Tor, and so do the public servers with Through Tor on. This build has no Tor of its own: start Tor or the Tor Browser first."}{" "}
           {PRICE_ROUTE}
         </p>
 

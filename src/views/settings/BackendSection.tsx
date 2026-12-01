@@ -27,10 +27,10 @@ import {
   usePublicServers,
   useSetBackendTrusting,
 } from "../../state/queries";
-import { isOwnNode, useLiveLimits } from "../../state/live";
+import { isOverTor, isOwnNode, useLiveLimits } from "../../state/live";
 import { useUi } from "../../state/store";
 import { CertificateDialog, SHELL_Z } from "./CertificatesSection";
-import { FieldLabel, SectionCard, Toggle } from "./primitives";
+import { FieldLabel, SectionCard, SettingRow, Toggle } from "./primitives";
 import { sentence } from "../../lib/sentence";
 
 /** The chains a workspace can watch, each with a word on what it is. */
@@ -40,6 +40,10 @@ export const NETWORKS: { value: Network; label: string; hint: string }[] = [
   { value: "testnet4", label: NETWORK_LABEL.testnet4, hint: "Public test network" },
   { value: "regtest", label: NETWORK_LABEL.regtest, hint: "Local development chain" },
 ];
+
+/** Under "Through Tor", whatever its state: the same words on the phone. */
+export const THROUGH_TOR_HINT =
+  "The same servers, at their .onion addresses: syncs, Live watch, price and update checks. Without Tor, nothing goes out.";
 
 // --- electrum url helpers ----------------------------------------------
 
@@ -149,6 +153,9 @@ export function BackendSection({
   // core leaves it out while off, so a form that rebuilt the config
   // without it would turn it off each time the address is saved.
   const [ownNode, setOwnNode] = useState(isOwnNode(seed));
+  // Automatic through Tor: kept the same way, and kept while a named
+  // server is tried in the list, so going back to Automatic finds it.
+  const [overTor, setOverTor] = useState(isOverTor(seed));
   const inspect = useInspectCertificate();
   const [scanOpen, setScanOpen] = useState(false);
   // Why the core refused the last code read, in its own words.
@@ -200,6 +207,7 @@ export function BackendSection({
     setTlsFollows(config.type !== "custom_electrum");
     setTlsNote(null);
     setOwnNode(isOwnNode(config));
+    setOverTor(isOverTor(config));
     setOnion(false);
     // `shown` reads the store as it stands, and the settings through
     // these two: nothing else to follow.
@@ -278,13 +286,18 @@ export function BackendSection({
     storedId !== "" &&
     publicServer === storedId &&
     !known;
+  /** Automatic is what the list shows: the only choice Tor goes with. */
+  const automatic = !chosen && !retiredChosen;
 
-  /** What the form describes right now. The switch goes with every
-      custom server, in the form the core stores: there while on, left
-      out while off. */
+  /** What the form describes right now. Each switch goes with its own
+      choice, in the form the core stores: there while on, left out
+      while off. A named server never goes through Tor. */
   const draft = (): BackendConfig => {
-    if (kind === "public_esplora")
-      return chosen ? { type: "public_esplora", server: chosen } : { type: "public_esplora" };
+    if (kind === "public_esplora") {
+      if (chosen) return { type: "public_esplora", server: chosen };
+      if (automatic && overTor) return { type: "public_esplora", tor: true };
+      return { type: "public_esplora" };
+    }
     const mine = ownNode ? { own_node: true } : {};
     if (kind === "custom_esplora") return { type: "custom_esplora", url: esploraUrl.trim(), ...mine };
     return { type: "custom_electrum", url: buildElectrumUrl(host, port, tls), ...mine };
@@ -462,6 +475,21 @@ export function BackendSection({
             Every public server is tried in turn until one answers. With Live watch on, syncs
             go first to the server it listens to.
           </p>
+        )}
+        {automatic && (
+          <div className="mt-3">
+            <SettingRow title="Through Tor" hint={THROUGH_TOR_HINT} hintId="automatic-tor-hint">
+              <Toggle
+                checked={overTor}
+                onChange={(on) => {
+                  setOverTor(on);
+                  clearRefusal();
+                }}
+                label="Through Tor"
+                describedBy="automatic-tor-hint"
+              />
+            </SettingRow>
+          </div>
         )}
       </>
     ),
@@ -817,7 +845,8 @@ export function testedBackend(config: BackendConfig, servers?: PublicServer[]): 
         })();
   return {
     protocol,
-    onion: /\.onion\.?$/i.test(host),
+    // Automatic through Tor reaches onion services too: the wait is Tor's.
+    onion: /\.onion\.?$/i.test(host) || isOverTor(config),
     publicServer: config.type === "public_esplora",
   };
 }

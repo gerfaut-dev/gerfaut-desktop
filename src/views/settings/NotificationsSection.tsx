@@ -13,6 +13,7 @@ import {
   liveStatusLine,
   shortOfRoomWords,
   useLiveStatus,
+  isOverTor,
   usesAutomaticBackend,
 } from "../../state/live";
 import { useWallets } from "../../state/queries";
@@ -102,6 +103,7 @@ export function NotificationsSection({
   const noWallet = notifyNewTx && off && wallets.data?.length === 0;
   const starting = notifyNewTx && turningOn && off && !noWallet;
   const automatic = usesAutomaticBackend(settings.backends, settings.active_network);
+  const overTor = isOverTor(settings.backends[settings.active_network]);
   const leftOut = leftOutOf(status);
 
   return (
@@ -157,8 +159,12 @@ export function NotificationsSection({
           <p className="mt-1.5 max-w-md text-pretty font-ui text-xs text-muted">
             While this is on, Gerfaut keeps one connection open to your backend, which learns
             what a sync already tells it and how long Gerfaut stays connected.
+            {/* Through Tor, only mainnet's operators publish an Electrum
+                .onion: elsewhere Live keeps to the rotation's Esplora. */}
             {automatic &&
-              " With the Automatic backend, that is an Electrum server of an operator already in the rotation."}
+              (overTor && settings.active_network !== "mainnet"
+                ? " With the Automatic backend, that is a server already in the rotation, at its .onion address."
+                : ` With the Automatic backend, that is an Electrum server of an operator already in the rotation${overTor ? ", at its .onion address" : ""}.`)}
           </p>
         </div>
 
