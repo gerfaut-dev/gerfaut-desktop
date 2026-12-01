@@ -49,7 +49,7 @@ describe("the Tor card", () => {
     mount();
     expect(
       screen.getByText(
-        /When a backend is a \.onion address, the price goes through Tor too, or is not fetched while Tor is out of reach\./,
+        /When a backend goes through Tor, the price does too, or is not fetched while Tor is out of reach\./,
       ),
     ).toBeInTheDocument();
   });

@@ -10,7 +10,7 @@
 // The check asks the site (gerfaut-wallet.com/releases/desktop.json) for
 // the latest release and nothing else: no identifier goes with it, but
 // the site sees the address it comes from. It takes the route the syncs
-// take: with an onion backend the core sends it through Tor, and when
+// take: with a backend through Tor the core sends it through Tor, and when
 // Tor cannot be had it
 // sends nothing and says so. The check of a session never starts the
 // built-in Tor for itself: it goes through the system's Tor or the one

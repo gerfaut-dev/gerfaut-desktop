@@ -24,7 +24,7 @@ function torLine(activity: TorActivity): {
     case "off":
       return {
         label: "Tor off",
-        detail: "Your server is reached directly, without Tor.",
+        detail: "This network's servers are reached directly, without Tor.",
       };
     case "standby":
       return {

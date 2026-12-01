@@ -44,8 +44,8 @@ export const PRIVACY_URL = "https://gerfaut-wallet.com/privacy";
     comes from the core. The download button opens the download page
     this app names itself, never an address the network answered.
 
-    The check takes the route the syncs take, so with an onion backend
-    it goes through Tor. When Tor cannot be had nothing is sent, and one
+    The check takes the route the syncs take, so with a backend through
+    Tor (an onion, or Automatic through Tor) it goes through Tor. When Tor cannot be had nothing is sent, and one
     quiet line says so. */
 export function AboutSection() {
   const check = useCheckUpdate();
@@ -161,7 +161,7 @@ export function AboutSection() {
         <div>
           <SettingRow
             title="Check for updates automatically"
-            hint="Asks gerfaut-wallet.com for the latest version at most once a day while Gerfaut is unlocked, through Tor when a backend is an onion address, and downloads nothing."
+            hint="Asks gerfaut-wallet.com for the latest version at most once a day while Gerfaut is unlocked, through Tor when a backend goes through it, and downloads nothing."
           >
             {auto === null ? (
               // The switch's room, kept so the row does not move when
