@@ -224,6 +224,15 @@ describe("Settings › Notifications", () => {
     ).toBeInTheDocument();
   });
 
+  it("names no Electrum server through Tor where no operator publishes one at a .onion", () => {
+    mockDesk();
+    renderCard({ signet: { type: "public_esplora", tor: true } }, "signet");
+    expect(
+      screen.getByText(/With the Automatic backend, that is a server already in the rotation, at its \.onion address\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Electrum server/)).not.toBeInTheDocument();
+  });
+
   /** Short of room, the watch says what it leaves to the syncs and the
       way out; on the user's own node there is no further way out. */
   it("says what it leaves to the syncs, and offers the own node", async () => {
