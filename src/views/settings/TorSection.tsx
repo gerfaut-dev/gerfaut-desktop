@@ -139,8 +139,8 @@ export function TorSection({ tor }: { tor: TorSettings }) {
       <SectionCard icon={<OnionIcon size={20} />} title="Tor">
         <p className="max-w-[65ch] text-pretty font-ui text-sm text-muted">
           {embedded
-            ? "A .onion address, or Automatic with Through Tor on, goes through Tor."
-            : "A .onion address, or Automatic with Through Tor on, goes through Tor. This build has no Tor of its own: start Tor or the Tor Browser first."}{" "}
+            ? "A .onion address goes through Tor, and so do the public servers with Through Tor on."
+            : "A .onion address goes through Tor, and so do the public servers with Through Tor on. This build has no Tor of its own: start Tor or the Tor Browser first."}{" "}
           {PRICE_ROUTE}
         </p>
 
