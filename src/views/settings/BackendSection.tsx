@@ -802,7 +802,11 @@ export function testedBackend(config: BackendConfig, servers?: PublicServer[]): 
             return "";
           }
         })();
-  return { protocol, onion: /\.onion\.?$/i.test(host) };
+  return {
+    protocol,
+    onion: /\.onion\.?$/i.test(host),
+    publicServer: config.type === "public_esplora",
+  };
 }
 
 /** A sentence of the core ends without its full stop; one is put after
@@ -813,14 +817,46 @@ function closed(detail: string): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
+/** What a failed test of a public server says the person can do: its
+    form has no host, port, TLS or path to fix, so a problem that points
+    at one says what can be done instead, or null when the problem is not
+    about the form. The same for the desktop and the phone. */
+function publicServerWords(
+  check: Extract<BackendCheck, { outcome: "failed" }>,
+): string | null {
+  switch (check.problem) {
+    case "host_not_found":
+      return "The server was not found. Check this device's internet connection, or choose another public server.";
+    case "refused":
+      return "The server refused the connection. Try again later, or choose another public server.";
+    case "no_answer":
+      return check.tor
+        ? "The onion service does not answer. Try again later, or choose another public server."
+        : "The server does not answer. Check this device's internet connection, or choose another public server.";
+    case "not_tls":
+    case "needs_tls":
+    case "not_electrum":
+    case "not_esplora":
+      return "This server's answer is unexpected. A captive portal, firewall or proxy may be answering in its place: try another network, or choose another public server.";
+    case "certificate":
+      return "The server's certificate is not accepted. A captive portal, firewall or proxy may be answering in its place: try another network, or choose another public server.";
+    default:
+      return null;
+  }
+}
+
 /** What a failed test says the person can do, in the words of the
-    protocol tested: the same for the desktop and the phone. */
+    backend tested: the same for the desktop and the phone. */
 export function failureWords(
   check: Extract<BackendCheck, { outcome: "failed" }>,
-  protocol: TestedBackend["protocol"],
+  backend: TestedBackend,
   network: Network,
 ): string {
-  const electrum = protocol === "electrum";
+  if (backend.publicServer) {
+    const words = publicServerWords(check);
+    if (words) return words;
+  }
+  const electrum = backend.protocol === "electrum";
   const ours = NETWORK_LABEL[network];
   switch (check.problem) {
     case "host_not_found":
@@ -999,7 +1035,7 @@ function TestOutcome({
           "Could not connect"
         )}
       </p>
-      <p className="mt-0.5 text-pretty">{failureWords(check, test.protocol, network)}</p>
+      <p className="mt-0.5 text-pretty">{failureWords(check, test, network)}</p>
     </Notice>
   );
 }
