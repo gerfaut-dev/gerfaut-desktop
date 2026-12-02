@@ -11,46 +11,9 @@ import { useId } from "react";
 import { useFiatValue } from "../components/Amount";
 import { MASKED, UNKNOWN, formatAmount } from "../lib/format";
 import type { Network, TorActivity, TotalBalance } from "../lib/ipc";
-import { sentence } from "../lib/sentence";
+import { torLine } from "../lib/torLine";
 import { useTorActivity, useTotalBalance } from "../state/queries";
 import { useUi } from "../state/store";
-
-/** What the Tor row says: a short label, and the sentence behind it. */
-function torLine(activity: TorActivity): {
-  label: string;
-  detail: string;
-} {
-  switch (activity.state) {
-    case "off":
-      return {
-        label: "Tor off",
-        detail: "Your server is reached directly, without Tor.",
-      };
-    case "standby":
-      return {
-        label: "Tor not started",
-        detail: "Tor starts with the next sync.",
-      };
-    case "connecting":
-      return {
-        label:
-          activity.percent === null
-            ? "Connecting to Tor…"
-            : `Connecting to Tor… ${activity.percent}%`,
-        detail: "Connections to your server wait for Tor.",
-      };
-    case "on":
-      return {
-        label: "Tor on",
-        detail:
-          activity.via === "embedded"
-            ? "Connections go through the built-in Tor."
-            : "Connections go through the Tor running on this computer.",
-      };
-    case "failed":
-      return { label: "Tor failed", detail: sentence(activity.error) };
-  }
-}
 
 /** The mark before the label, one shape per state as on Android: the
     shield checked while Tor carries the connections, struck through

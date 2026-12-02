@@ -1452,6 +1452,32 @@ describe("Automatic through Tor", () => {
     expect(tor()).toHaveAttribute("aria-checked", "true");
   });
 
+  /** Saved off, the Tor card says so at once: the indicators read the
+      transport again every few seconds, and those seconds would still
+      say Tor of syncs that already go out without it. */
+  it("leaves the Tor card saying so as soon as it is saved off", async () => {
+    let through = true;
+    mockSettingsIpc({
+      tor_activity: () => (through ? { state: "on", via: "embedded" } : { state: "off" }),
+      set_backend: () => {
+        through = false;
+        return undefined;
+      },
+      check_backend: () => new Promise(() => {}),
+    });
+    useUi.setState({ view: "settings", settingsSection: "network" });
+    renderSettings([WALLET], ON);
+    const user = userEvent.setup();
+    expect(await screen.findByText("Connections go through the built-in Tor.")).toBeInTheDocument();
+
+    await user.click(tor());
+    await save();
+    expect(
+      await screen.findByText("Your server is reached directly, without Tor."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Connections go through the built-in Tor.")).not.toBeInTheDocument();
+  });
+
   it("warns that a test through Tor takes longer", async () => {
     mockIPC((cmd) => {
       if (cmd === "public_servers") return [];
@@ -1552,6 +1578,8 @@ function mockSettingsIpc(
         return [];
       case "tor_status":
         return TOR_STATUS;
+      case "tor_activity":
+        return { state: "off" };
       case "list_wallets":
         return [WALLET];
       case "set_app_pref":
