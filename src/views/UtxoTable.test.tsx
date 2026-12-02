@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { UtxoInfo } from "../lib/ipc";
+import { useUi } from "../state/store";
 import { PRICE_TABLE } from "../test/fixtures";
 import { UtxoTable } from "./UtxoTable";
 
@@ -58,6 +60,7 @@ describe("UtxoTable", () => {
       name.split("3 of 6 confirmations").length === 2 && !/\b3 conf\b/.test(name);
     expect(screen.getByRole("row", { name: spokenOnce })).toBe(counting);
     expect(counting.querySelector("[data-glyph='pie']")).toHaveAttribute("data-parts", "3");
+    // The pill shows the short count, which is not read.
     expect(within(counting).getByText("3 conf")).toHaveAttribute("aria-hidden", "true");
 
     const settled = rowOf(1);
@@ -67,5 +70,88 @@ describe("UtxoTable", () => {
     const pending = rowOf(2);
     expect(pending.querySelector("[data-tone='pending']")).toHaveTextContent("Pending");
     expect(pending.querySelector("[data-glyph='pie']")).toBe(null);
+  });
+
+  /** A settled coin's check keeps its word for a screen reader. */
+  it("keeps the word of a settled coin", () => {
+    renderTable([utxo(0, 9)]);
+    expect(screen.getByRole("row", { name: /Confirmed/ })).toBe(rowOf(0));
+  });
+
+  /** The age a coin can tell without an hour made up. */
+  it("tells each coin's age in the mempool, then in blocks", () => {
+    renderTable([utxo(0, 0), utxo(1, 1), utxo(2, 2_903)]);
+    const age = (vout: number) => within(rowOf(vout)).getAllByRole("cell").at(-1)!;
+    expect(age(0)).toHaveTextContent(/^In mempool$/);
+    expect(age(1)).toHaveTextContent(/^1 block$/);
+    // Thousands grouped with a no-break space, as every figure of the app.
+    expect(age(2).textContent).toBe("2 903 blocks");
+  });
+
+  /** A script with no address form says so, in the Android app's words. */
+  it("says when a coin has no address", () => {
+    renderTable([{ ...utxo(0, 9), address: null }]);
+    expect(within(rowOf(0)).getByText("No address")).toBeInTheDocument();
+  });
+
+  /** Amount and Age sort, down first, then up, then back to the
+      core's order, and the header says which. */
+  it("sorts by amount and by age and says so", async () => {
+    const user = userEvent.setup();
+    // Core order: amounts 10k, 30k, 20k; ages 50, 2, 700.
+    renderTable([utxo(0, 50), utxo(2, 2), utxo(1, 700)]);
+    const order = () =>
+      screen
+        .getAllByRole("button", { name: "Copy outpoint" })
+        .map((b) => b.getAttribute("title")?.split(":")[1]);
+    const header = (name: string) => screen.getByRole("columnheader", { name: new RegExp(name) });
+
+    expect(header("Amount")).toHaveAttribute("aria-sort", "none");
+    await user.click(screen.getByRole("button", { name: "Amount" }));
+    expect(header("Amount")).toHaveAttribute("aria-sort", "descending");
+    expect(order()).toEqual(["2", "1", "0"]);
+    await user.click(screen.getByRole("button", { name: "Amount" }));
+    expect(header("Amount")).toHaveAttribute("aria-sort", "ascending");
+    expect(order()).toEqual(["0", "1", "2"]);
+    await user.click(screen.getByRole("button", { name: "Amount" }));
+    expect(header("Amount")).toHaveAttribute("aria-sort", "none");
+    expect(order()).toEqual(["0", "2", "1"]);
+
+    await user.click(screen.getByRole("button", { name: "Age" }));
+    expect(header("Age")).toHaveAttribute("aria-sort", "descending");
+    expect(header("Amount")).toHaveAttribute("aria-sort", "none");
+    expect(order()).toEqual(["1", "0", "2"]);
+  });
+
+  /** Each identifier is copied by a button that says what it copies. */
+  it("names each copy button", () => {
+    renderTable([utxo(0, 3), utxo(1, 6)]);
+    const addresses = screen.getAllByRole("button", { name: "Copy address" });
+    expect(addresses.map((b) => b.getAttribute("title"))).toEqual(["tb1qcoin0", "tb1qcoin1"]);
+    const outpoints = screen.getAllByRole("button", { name: "Copy outpoint" });
+    expect(outpoints.map((b) => b.getAttribute("title"))).toEqual([
+      `${"cd".repeat(32)}:0`,
+      `${"cd".repeat(32)}:1`,
+    ]);
+  });
+
+  /** A hidden amount is not in the table, read or seen. */
+  it("keeps a hidden amount out of the rows", () => {
+    useUi.setState({ masked: true });
+    try {
+      renderTable([utxo(0, 3), utxo(1, 6)]);
+      for (const row of screen.getAllByRole("row").slice(1)) {
+        expect(row).not.toHaveTextContent(/0\.000[12]/);
+        // The mask is shown, not read: the amount cell is heard as words.
+        const amount = within(row).getAllByRole("cell")[1];
+        expect(within(amount).getByText("•••••")).toHaveAttribute("aria-hidden", "true");
+        expect(within(amount).getByText("Hidden amount")).toHaveClass("sr-only");
+      }
+      // Nor does their order: Amount no longer sorts, Age still does.
+      expect(screen.queryByRole("button", { name: /Amount/ })).toBe(null);
+      expect(screen.getByRole("button", { name: /Age/ })).toBeInTheDocument();
+    } finally {
+      useUi.setState({ masked: false });
+    }
   });
 });
