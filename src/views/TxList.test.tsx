@@ -80,7 +80,7 @@ describe("TxList", () => {
     renderList(TXS);
     for (const row of screen.getAllByRole("button")) {
       const name = row.getAttribute("aria-label") ?? "";
-      expect(name).toContain("amount hidden");
+      expect(name).toContain("Hidden amount");
       expect(name).not.toMatch(/\d\.\d|•/);
     }
   });

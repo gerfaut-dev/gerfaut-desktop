@@ -2,10 +2,9 @@ import { clsx } from "clsx";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy } from "lucide-react";
 import { useState } from "react";
 import type { UtxoInfo } from "../lib/ipc";
-import { MASKED, formatAmount, truncateMiddle } from "../lib/format";
+import { MASKED, MASKED_SPOKEN, formatAmount, formatBlocks, truncateMiddle } from "../lib/format";
 import { useFiatValue } from "../components/Amount";
 import { EmptyState } from "../components/EmptyState";
-import { SETTLED } from "../components/ConfirmationPie";
 import { HEADER_CELL, StateCell } from "../components/StateCell";
 import { useClipboard } from "../state/clipboard";
 import { useUi } from "../state/store";
@@ -13,9 +12,10 @@ import { useUi } from "../state/store";
 type SortKey = "amount" | "age";
 type Sort = { key: SortKey; dir: "ascending" | "descending" } | null;
 
-/** 31px and the 1px hairline: a header of 32px. */
+/** 39px and the 1px hairline: a header of 40px, the floor of a desktop
+    target, since Amount and Age are buttons that sort the table. */
 const TH = clsx(
-  "h-[31px] border-b border-border bg-surface px-3 py-0 text-left align-middle",
+  "h-[39px] border-b border-border bg-surface px-3 py-0 text-left align-middle",
   HEADER_CELL,
 );
 
@@ -23,20 +23,11 @@ const TH = clsx(
     both cut in the middle no longer fit beside the figures. */
 const OUTPOINT = "@max-[760px]:hidden";
 
-/** Age as a coin tells it: the count of confirmations under six, then
-    its depth in blocks, with no hour made up. A screen reader hears the
-    count in words, never the short form. */
-function Age({ confirmations }: { confirmations: number }) {
-  if (confirmations === 0) return <>In mempool</>;
-  if (confirmations < SETTLED) {
-    return (
-      <span className="relative">
-        <span aria-hidden>{`${confirmations} conf`}</span>
-        <span className="sr-only">{`${confirmations} confirmations`}</span>
-      </span>
-    );
-  }
-  return <>{`${confirmations.toLocaleString("en-US")} blocks`}</>;
+/** Age as a coin tells it, with no hour made up: in the mempool, then
+    its depth in blocks. Under six, the state column already counts the
+    same blocks as confirmations. */
+function age(confirmations: number): string {
+  return confirmations === 0 ? "In mempool" : formatBlocks(confirmations);
 }
 
 /** Dense UTXO table at 40px a row: amount and fiat in columns of their
@@ -82,7 +73,7 @@ export function UtxoTable({ utxos }: { utxos: UtxoInfo[] }) {
         <button
           type="button"
           onClick={() => cycle(key)}
-          className="inline-flex h-[31px] cursor-pointer flex-row-reverse items-center gap-1 uppercase hover:text-text focus-visible:outline-offset-[-2px]"
+          className="inline-flex h-[39px] cursor-pointer flex-row-reverse items-center gap-1 uppercase hover:text-text focus-visible:outline-offset-[-2px]"
         >
           {label}
           <Arrow
@@ -141,7 +132,15 @@ function UtxoRow({ utxo, showFiat }: { utxo: UtxoInfo; showFiat: boolean }) {
         <StateCell status={utxo.status} confirmations={utxo.confirmations} />
       </td>
       <td className="truncate px-3 text-right tabular text-[13px] font-medium text-text">
-        <span className="selectable">{masked ? MASKED : formatAmount(utxo.value_sats, unit)}</span>
+        {masked ? (
+          // A hidden amount is never spoken, not even as its mask.
+          <>
+            <span aria-hidden>{MASKED}</span>
+            <span className="sr-only">{MASKED_SPOKEN}</span>
+          </>
+        ) : (
+          <span className="selectable">{formatAmount(utxo.value_sats, unit)}</span>
+        )}
       </td>
       {showFiat && (
         <td className="truncate px-3 text-right tabular text-[13px] text-muted">{fiat ?? ""}</td>
@@ -150,14 +149,14 @@ function UtxoRow({ utxo, showFiat }: { utxo: UtxoInfo; showFiat: boolean }) {
         {utxo.address ? (
           <CopyText value={utxo.address} what="address" head={8} />
         ) : (
-          <span className="font-ui text-[13px] text-muted">n/a</span>
+          <span className="font-ui text-[13px] text-muted">No address</span>
         )}
       </td>
       <td className={clsx("px-3", OUTPOINT)}>
         <CopyText value={`${utxo.txid}:${utxo.vout}`} what="outpoint" head={8} />
       </td>
       <td className="truncate px-3 text-right tabular text-[13px] text-muted">
-        <Age confirmations={utxo.confirmations} />
+        {age(utxo.confirmations)}
       </td>
     </tr>
   );

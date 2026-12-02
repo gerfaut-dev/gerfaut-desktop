@@ -198,6 +198,10 @@ export const NETWORK_LABEL: Record<Network, string> = {
 /** Masked replacement for any amount. */
 export const MASKED = "•••••";
 
+/** What a screen reader hears in place of a masked amount, the same
+    words as the Android app. */
+export const MASKED_SPOKEN = "Hidden amount";
+
 /** In the place of a figure nobody has yet: a wallet that never synced. */
 export const UNKNOWN = "—";
 

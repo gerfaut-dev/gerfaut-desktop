@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { ChevronRight } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useRef, useState } from "react";
 import type { TxSummary } from "../lib/ipc";
-import { MASKED, formatAmountSigned, formatTimestamp, truncateMiddle } from "../lib/format";
+import { MASKED, MASKED_SPOKEN, formatAmountSigned, formatTimestamp, truncateMiddle } from "../lib/format";
 import { useFiatValue } from "../components/Amount";
 import { DirectionChip } from "../components/DirectionChip";
 import { EmptyState } from "../components/EmptyState";
@@ -142,7 +142,7 @@ function TxRow({
       : null;
   const amount = masked ? MASKED : formatAmountSigned(tx.net_sats, unit);
   // A hidden amount is never spoken, not even as its mask.
-  const name = [word, masked ? "amount hidden" : amount, stateWords(tx), stamp]
+  const name = [word, masked ? MASKED_SPOKEN : amount, stateWords(tx), stamp]
     .filter(Boolean)
     .join(", ");
 
