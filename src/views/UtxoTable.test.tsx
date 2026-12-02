@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { UtxoInfo } from "../lib/ipc";
+import { useUi } from "../state/store";
 import { PRICE_TABLE } from "../test/fixtures";
 import { UtxoTable } from "./UtxoTable";
 
@@ -58,7 +60,10 @@ describe("UtxoTable", () => {
       name.split("3 of 6 confirmations").length === 2 && !/\b3 conf\b/.test(name);
     expect(screen.getByRole("row", { name: spokenOnce })).toBe(counting);
     expect(counting.querySelector("[data-glyph='pie']")).toHaveAttribute("data-parts", "3");
-    expect(within(counting).getByText("3 conf")).toHaveAttribute("aria-hidden", "true");
+    // The pill and the age both show the short count; neither is read.
+    const short = within(counting).getAllByText("3 conf");
+    expect(short).toHaveLength(2);
+    for (const el of short) expect(el).toHaveAttribute("aria-hidden", "true");
 
     const settled = rowOf(1);
     expect(settled.querySelector("[data-tone]")).toBe(null);
@@ -67,5 +72,75 @@ describe("UtxoTable", () => {
     const pending = rowOf(2);
     expect(pending.querySelector("[data-tone='pending']")).toHaveTextContent("Pending");
     expect(pending.querySelector("[data-glyph='pie']")).toBe(null);
+  });
+
+  /** A settled coin's check keeps its word for a screen reader. */
+  it("keeps the word of a settled coin", () => {
+    renderTable([utxo(0, 9)]);
+    expect(screen.getByRole("row", { name: /Confirmed/ })).toBe(rowOf(0));
+  });
+
+  /** The age a coin can tell without an hour made up. */
+  it("tells each coin's age in confirmations, then in blocks", () => {
+    renderTable([utxo(0, 0), utxo(1, 4), utxo(2, 2_903)]);
+    const age = (vout: number) => within(rowOf(vout)).getAllByRole("cell").at(-1)!;
+    expect(age(0)).toHaveTextContent(/^In mempool$/);
+    expect(within(age(1)).getByText("4 conf")).toHaveAttribute("aria-hidden", "true");
+    expect(within(age(1)).getByText("4 confirmations")).toHaveClass("sr-only");
+    expect(age(2)).toHaveTextContent(/^2,903 blocks$/);
+  });
+
+  /** Amount and Age sort, down first, then up, then back to the
+      core's order, and the header says which. */
+  it("sorts by amount and by age and says so", async () => {
+    const user = userEvent.setup();
+    // Core order: amounts 10k, 30k, 20k; ages 50, 2, 700.
+    renderTable([utxo(0, 50), utxo(2, 2), utxo(1, 700)]);
+    const order = () =>
+      screen
+        .getAllByRole("button", { name: "Copy outpoint" })
+        .map((b) => b.getAttribute("title")?.split(":")[1]);
+    const header = (name: string) => screen.getByRole("columnheader", { name: new RegExp(name) });
+
+    expect(header("Amount")).toHaveAttribute("aria-sort", "none");
+    await user.click(screen.getByRole("button", { name: "Amount" }));
+    expect(header("Amount")).toHaveAttribute("aria-sort", "descending");
+    expect(order()).toEqual(["2", "1", "0"]);
+    await user.click(screen.getByRole("button", { name: "Amount" }));
+    expect(header("Amount")).toHaveAttribute("aria-sort", "ascending");
+    expect(order()).toEqual(["0", "1", "2"]);
+    await user.click(screen.getByRole("button", { name: "Amount" }));
+    expect(header("Amount")).toHaveAttribute("aria-sort", "none");
+    expect(order()).toEqual(["0", "2", "1"]);
+
+    await user.click(screen.getByRole("button", { name: "Age" }));
+    expect(header("Age")).toHaveAttribute("aria-sort", "descending");
+    expect(header("Amount")).toHaveAttribute("aria-sort", "none");
+    expect(order()).toEqual(["1", "0", "2"]);
+  });
+
+  /** Each identifier is copied by a button that says what it copies. */
+  it("names each copy button", () => {
+    renderTable([utxo(0, 3), utxo(1, 6)]);
+    const addresses = screen.getAllByRole("button", { name: "Copy address" });
+    expect(addresses.map((b) => b.getAttribute("title"))).toEqual(["tb1qcoin0", "tb1qcoin1"]);
+    const outpoints = screen.getAllByRole("button", { name: "Copy outpoint" });
+    expect(outpoints.map((b) => b.getAttribute("title"))).toEqual([
+      `${"cd".repeat(32)}:0`,
+      `${"cd".repeat(32)}:1`,
+    ]);
+  });
+
+  /** A hidden amount is not in the table, read or seen. */
+  it("keeps a hidden amount out of the rows", () => {
+    useUi.setState({ masked: true });
+    try {
+      renderTable([utxo(0, 3), utxo(1, 6)]);
+      for (const row of screen.getAllByRole("row").slice(1)) {
+        expect(row).not.toHaveTextContent(/0\.000[12]/);
+      }
+    } finally {
+      useUi.setState({ masked: false });
+    }
   });
 });
