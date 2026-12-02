@@ -693,11 +693,21 @@ export function useReorderWallets() {
   });
 }
 
+/** After a change of what the connections reach (a backend, the
+    network, a restore): the settings, and whether they go through Tor,
+    read again at once. The indicators would catch up within seconds,
+    and those seconds would say Tor of connections that already go out
+    without it. */
+export function afterRouteChange(client: QueryClient) {
+  void client.invalidateQueries({ queryKey: keys.settings });
+  void client.invalidateQueries({ queryKey: keys.torStatus });
+}
+
 export function useSetActiveNetwork() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (network: Network) => ipc.setActiveNetwork(network),
-    onSuccess: () => void client.invalidateQueries({ queryKey: keys.settings }),
+    onSuccess: () => afterRouteChange(client),
   });
 }
 
@@ -719,7 +729,7 @@ export function useSetBackend() {
   return useMutation({
     mutationFn: (args: { network: Network; config: BackendConfig }) =>
       ipc.setBackend(args.network, args.config),
-    onSuccess: () => void client.invalidateQueries({ queryKey: keys.settings }),
+    onSuccess: () => afterRouteChange(client),
   });
 }
 
@@ -736,7 +746,7 @@ export function useSetBackendTrusting() {
   return useMutation({
     mutationFn: (args: { network: Network; config: BackendConfig; url: string; fingerprint: string }) =>
       ipc.setBackendTrusting(args.network, args.config, args.url, args.fingerprint),
-    onSuccess: () => void client.invalidateQueries({ queryKey: keys.settings }),
+    onSuccess: () => afterRouteChange(client),
   });
 }
 

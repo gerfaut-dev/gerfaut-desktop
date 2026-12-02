@@ -6,7 +6,8 @@ import { Notice } from "../../components/Notice";
 import { OnionIcon } from "../../components/icons/OnionIcon";
 import type { TorMode, TorRoute, TorSettings, TorStatus } from "../../lib/ipc";
 import { ipc, plainMessage } from "../../lib/ipc";
-import { keys } from "../../state/queries";
+import { torLine } from "../../lib/torLine";
+import { keys, useTorActivity } from "../../state/queries";
 import { FieldLabel, SectionCard, Segmented } from "./primitives";
 import { sentence } from "../../lib/sentence";
 
@@ -88,12 +89,13 @@ export function TorSection({ tor }: { tor: TorSettings }) {
     onSuccess: (found) => {
       setRoute(found);
       setProblem(null);
-      void client.invalidateQueries({ queryKey: keys.torStatus });
     },
     onError: (error) => {
       setRoute(null);
       setProblem(sentence(plainMessage(error)));
     },
+    // Either way the transport may have moved: read it again now.
+    onSettled: () => void client.invalidateQueries({ queryKey: keys.torStatus }),
   });
 
   // Read on demand: nothing is probed or started until asked. While a
@@ -114,10 +116,24 @@ export function TorSection({ tor }: { tor: TorSettings }) {
   // Read out in steps of ten: the line is a live region, and one fed
   // every second would have a screen reader say every step of the way.
   const progress = Math.floor((status.data?.bootstrap_percent ?? 0) / 10) * 10;
+  // What the connections do now, as the sidebar row says it: from the
+  // transport, never from a client that runs or a test that went
+  // through. A built-in Tor still up after the backend left it says
+  // nothing of where the syncs go. Left out only where a line below
+  // already says it: the start being counted, or the failure of the
+  // test just run, which the core words a little differently.
+  const activity = useTorActivity().data;
+  const said =
+    (starting && activity?.state === "connecting") ||
+    (connect.isError && activity?.state === "failed");
+  const now = activity && !said ? torLine(activity).detail : null;
 
   const apply = (next: Partial<TorSettings>) => {
     setRoute(null);
     setProblem(null);
+    // The test's outcome goes with its lines: a refused save says its
+    // own failure, and the transport's is said again above it.
+    connect.reset();
     if (next.mode) setMode(next.mode);
     // The proxy is the one the field shows: a mode picked right after
     // typing one goes with it, even before the vault has answered the
@@ -183,6 +199,11 @@ export function TorSection({ tor }: { tor: TorSettings }) {
             </div>
           )}
 
+          {now && (
+            <p data-tor-now={activity?.state} className="font-ui text-xs text-muted">
+              {now}
+            </p>
+          )}
           {route && (
             <p className="font-ui text-xs text-muted">
               Reached through the {route.via === "system" ? "system Tor" : "built-in Tor"}.

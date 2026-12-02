@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The Tor card in Settings › Network says whether your connections go through Tor right now, in the words of the sidebar's Tor row, such as "Connections go through the built-in Tor." or "Your server is reached directly, without Tor." Both read it again as soon as you save a backend or switch network: with "Through Tor" turned off, the card and the row say at once that the server is reached without Tor, even while the built-in Tor still runs.
 - Smoother, consistent animations across the app. Dialogs, menus, tooltips and the confirmation toast now fade out as they close, the dim behind a dialog fades with it, and a page that finishes loading fades in without shifting. A spinning icon finishes its turn before it stops. Switching themes changes every colour at once. With "Reduce motion" turned on in your system, nothing slides or turns any more, but fades remain.
 - A wrong PIN or password on the lock screen is now written in red, fading in under a field with a red edge, until you type again. A button that changes its words while it works, such as "Add wallet" to "Adding…", fades from one to the other and keeps its width. A wallet you drag in Settings › Wallets lifts on a shadow instead of turning see-through.
 - In Settings › Wallets, a wallet's icon is changed by clicking the icon itself, left of its name. The Icon button on the right is gone.

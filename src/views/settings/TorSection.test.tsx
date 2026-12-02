@@ -3,7 +3,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { TorStatus } from "../../lib/ipc";
+import type { TorActivity, TorStatus } from "../../lib/ipc";
 import { TorSection } from "./TorSection";
 
 const STATUS: TorStatus = {
@@ -52,6 +52,73 @@ describe("the Tor card", () => {
         /When a backend goes through Tor, the price does too, or is not fetched while Tor is out of reach\./,
       ),
     ).toBeInTheDocument();
+  });
+});
+
+/** Whether the connections go through Tor is the transport's answer,
+    not the client's: the built-in Tor stays up once started, after the
+    backend has left it for the clear. The person must not read "Tor"
+    while the syncs go out without it. */
+describe("what goes through Tor now", () => {
+  const STILL_UP: Partial<TorStatus> = {
+    running: true,
+    bootstrapped: true,
+    bootstrap_percent: 100,
+    via: "embedded",
+  };
+
+  function mountWith(activity: TorActivity) {
+    mockIPC((cmd) => {
+      if (cmd === "tor_status") return { ...STATUS, ...STILL_UP };
+      if (cmd === "tor_activity") return activity;
+      return undefined;
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TorSection tor={{ mode: "auto", socks_proxy: null }} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("says the server is reached without Tor while the built-in one still runs", async () => {
+    mountWith({ state: "off" });
+    expect(
+      await screen.findByText("Your server is reached directly, without Tor."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/through the built-in Tor/)).not.toBeInTheDocument();
+  });
+
+  /** The test's failure comes with the core's prefix, the transport's
+      without: the same failure is said once. */
+  it("says a failed test once", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "tor_status") return { ...STATUS, mode: "system" };
+      if (cmd === "tor_activity")
+        return { state: "failed", error: "no Tor proxy answers at 127.0.0.1:9050" };
+      if (cmd === "tor_connect")
+        return Promise.reject({ kind: "tor", message: "tor: no Tor proxy answers at 127.0.0.1:9050" });
+      return undefined;
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TorSection tor={{ mode: "system", socks_proxy: null }} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("No Tor proxy answers at 127.0.0.1:9050.");
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Test the connection" }));
+    await screen.findByRole("alert");
+    expect(screen.getAllByText(/no Tor proxy answers/i)).toHaveLength(1);
+  });
+
+  it("says the connections go through the built-in Tor when they do", async () => {
+    mountWith({ state: "on", via: "embedded" });
+    expect(
+      await screen.findByText("Connections go through the built-in Tor."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/without Tor/)).not.toBeInTheDocument();
   });
 });
 
