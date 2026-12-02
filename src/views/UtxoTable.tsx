@@ -48,11 +48,14 @@ export function UtxoTable({ utxos }: { utxos: UtxoInfo[] }) {
   }
 
   const showFiat = fiatEnabled && !masked;
-  const rows = sort
+  // Hidden amounts do not sort: the order alone would tell the biggest
+  // coin from the smallest.
+  const order = masked && sort?.key === "amount" ? null : sort;
+  const rows = order
     ? [...utxos].sort((a, b) => {
         const d =
-          sort.key === "amount" ? a.value_sats - b.value_sats : a.confirmations - b.confirmations;
-        return sort.dir === "ascending" ? d : -d;
+          order.key === "amount" ? a.value_sats - b.value_sats : a.confirmations - b.confirmations;
+        return order.dir === "ascending" ? d : -d;
       })
     : utxos;
   // None, then descending, then ascending, then back to the core's order.
@@ -66,7 +69,14 @@ export function UtxoTable({ utxos }: { utxos: UtxoInfo[] }) {
     );
 
   const sortHeader = (key: SortKey, label: string, width: string) => {
-    const dir = sort?.key === key ? sort.dir : undefined;
+    if (key === "amount" && masked) {
+      return (
+        <th scope="col" className={clsx(TH, width, "text-right")}>
+          {label}
+        </th>
+      );
+    }
+    const dir = order?.key === key ? order.dir : undefined;
     const Arrow = dir === "ascending" ? ArrowUp : dir === "descending" ? ArrowDown : ArrowUpDown;
     return (
       <th scope="col" aria-sort={dir ?? "none"} className={clsx(TH, width, "text-right")}>

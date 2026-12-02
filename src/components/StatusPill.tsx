@@ -80,7 +80,7 @@ export function StatusPill({ status, confirmations }: { status: TxStatus; confir
         </Pill>
       );
     case "counting": {
-      const spoken = `${state.confirmations} of ${SETTLED} confirmations`;
+      const spoken = spokenStatus(status, confirmations);
       return (
         <Pill tone="confirmed" title={spoken} icon={<ConfirmationPie parts={state.confirmations} />}>
           {/* Positioned, so the hidden sentence stays in its pill: placed
@@ -109,4 +109,18 @@ export function StatusPill({ status, confirmations }: { status: TxStatus; confir
     the same reading as the pill's check. */
 export function isSettled(status: TxStatus, confirmations: number): boolean {
   return standing(status, confirmations).kind === "settled";
+}
+
+/** A transaction's standing as a screen reader hears it, the words of
+    the pill: "Pending", "3 of 6 confirmations", "Confirmed". */
+export function spokenStatus(status: TxStatus, confirmations: number): string {
+  const state = standing(status, confirmations);
+  switch (state.kind) {
+    case "pending":
+      return "Pending";
+    case "counting":
+      return `${state.confirmations} of ${SETTLED} confirmations`;
+    case "settled":
+      return "Confirmed";
+  }
 }

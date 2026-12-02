@@ -147,6 +147,9 @@ describe("UtxoTable", () => {
         expect(within(amount).getByText("•••••")).toHaveAttribute("aria-hidden", "true");
         expect(within(amount).getByText("Hidden amount")).toHaveClass("sr-only");
       }
+      // Nor does their order: Amount no longer sorts, Age still does.
+      expect(screen.queryByRole("button", { name: /Amount/ })).toBe(null);
+      expect(screen.getByRole("button", { name: /Age/ })).toBeInTheDocument();
     } finally {
       useUi.setState({ masked: false });
     }

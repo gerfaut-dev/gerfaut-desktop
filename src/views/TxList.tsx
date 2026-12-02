@@ -6,9 +6,8 @@ import { MASKED, MASKED_SPOKEN, formatAmountSigned, formatTimestamp, truncateMid
 import { useFiatValue } from "../components/Amount";
 import { DirectionChip } from "../components/DirectionChip";
 import { EmptyState } from "../components/EmptyState";
-import { SETTLED } from "../components/ConfirmationPie";
 import { HEADER_CELL, StateCell } from "../components/StateCell";
-import { isSettled } from "../components/StatusPill";
+import { spokenStatus } from "../components/StatusPill";
 import { useUi } from "../state/store";
 
 /** The columns the header and every row share: state, direction,
@@ -22,14 +21,6 @@ const COLS_FIAT_NARROW = "104px 32px minmax(0,1fr) 136px 104px 24px";
 /** Grid of the header and of each row, narrowed by the list's width. */
 const GRID =
   "[grid-template-columns:var(--tx-cols)] @max-[760px]:[grid-template-columns:var(--tx-cols-narrow)]";
-
-/** The sentence a screen reader hears for the state of a row. */
-function stateWords(tx: TxSummary): string {
-  if (tx.status.state === "pending") return "Pending";
-  return isSettled(tx.status, tx.confirmations)
-    ? "Confirmed"
-    : `${tx.confirmations} of ${SETTLED} confirmations`;
-}
 
 /** Transactions are list rows, never cards: they scan vertically. One
     line a transaction, in fixed columns the header and every row share;
@@ -142,7 +133,7 @@ function TxRow({
       : null;
   const amount = masked ? MASKED : formatAmountSigned(tx.net_sats, unit);
   // A hidden amount is never spoken, not even as its mask.
-  const name = [word, masked ? MASKED_SPOKEN : amount, stateWords(tx), stamp]
+  const name = [word, masked ? MASKED_SPOKEN : amount, spokenStatus(tx.status, tx.confirmations), stamp]
     .filter(Boolean)
     .join(", ");
 
