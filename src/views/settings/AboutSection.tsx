@@ -18,7 +18,7 @@ import { RELEASES_URL, useUpdate } from "../../state/update";
 import { DiagnosticsDialog } from "./DiagnosticsDialog";
 import { SectionCard, SettingRow, Toggle } from "./primitives";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.1.1";
 
 /** Every 0.x version is a public beta; the label goes away by itself at
     1.0.0. */
