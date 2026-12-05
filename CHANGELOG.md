@@ -101,7 +101,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A wallet descriptor is copied only while Gerfaut is unlocked. A copy that was waiting when the lock fell is dropped, and nothing reaches the clipboard.
 - A backup file picked for a restore must be an ordinary file. A pipe or a device is refused at once, where reading it could hang the app.
 - When Gerfaut cannot close the data folder to other accounts, the message names the folder without its full path, which holds the account name.
-
 - An Esplora server on plain `http://`, other than a `.onion` one, now carries the same "in the clear" warning as an Electrum server without TLS: what Gerfaut asks it and what it answers travel unencrypted.
 - Gerfaut no longer takes the height of a block on a server's word. The work of a block proves it was mined, not where it sits, so a server could serve real blocks at heights of its own and make a payment look deeper than it is. On mainnet, the height of every server tip, and of the block of every confirmation that no checkpoint vouches for, is now proven by the block's own coinbase.
 - A wallet that a server fooled with heights too high is repaired by the next server whose latest block is recent. A server that is far behind, with an old latest block, is refused and changes nothing in the wallet.
