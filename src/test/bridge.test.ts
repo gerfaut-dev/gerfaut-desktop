@@ -291,6 +291,16 @@ const branchState = tagged<ipc.BranchState>("BranchState")("kind", {
   needs_preimage: {},
 });
 const branchTone: Schema<ipc.BranchTone> = literal("BranchTone", "confirmed", "pending", "neutral");
+const coinState = tagged<ipc.CoinState>("CoinState")("kind", {
+  unlocked: {},
+  waiting: {},
+  locked: { until: remaining },
+});
+const coinStanding = object<ipc.CoinStanding>("CoinStanding")({
+  outpoint: str,
+  state: coinState,
+  tone: branchTone,
+});
 const policyBranch = object<ipc.PolicyBranch>("PolicyBranch")({
   id: str,
   role: branchRole,
@@ -301,6 +311,7 @@ const policyBranch = object<ipc.PolicyBranch>("PolicyBranch")({
   state: branchState,
   spendable_now: bool,
   tone: branchTone,
+  coins: array(coinStanding),
 });
 const timeBasis: Schema<ipc.PolicySnapshot["time_basis"]> = literal("TimeBasis", "wall_clock");
 const policySnapshot = object<ipc.PolicySnapshot>("PolicySnapshot")({
@@ -816,6 +827,8 @@ const CONTRACT: Record<string, AnySchema | Away> = {
   CachedTotals: cachedTotals,
   CertificateReport: certificateReport,
   CertificateStatus: certificateStatus,
+  CoinStanding: coinStanding,
+  CoinState: coinState,
   Condition: condition,
   Context: { away: LIVE_STAYS_IN_RUST },
   CoreError: commandError,

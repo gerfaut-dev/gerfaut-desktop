@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- On a wallet with a recovery path, the UTXOs table has a column named after the path that the Overview's policy row speaks of, often "Recovery", saying where each coin stands on it: "In 142 days", "Unlocked", "Locked" before the first sync, or, for a coin not in a block yet, the whole wait, such as "After 1 year". A relative timelock counts from each coin's confirmation, so each coin has its own delay, and the policy row gives the nearest one. Under thirty days the words turn amber, and green once the coin is unlocked.
+
 ## [0.1.1] - 2026-12-06
 
 ### Added
