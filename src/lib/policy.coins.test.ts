@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CoinStanding, PolicyBranch, PolicySnapshot, Remaining } from "./ipc";
-import { coinWords, digestBranch, policyDigest } from "./policy";
+import { coinBranch, coinWords, digestBranch, policyDigest } from "./policy";
 import { ABSOLUTE, MULTISIG, RECOVERY_PATHS, RELATIVE } from "../test/corePolicies";
 
 // Each coin on the branch the Overview's policy row names, read from
@@ -107,5 +107,52 @@ describe("a coin before the first sync, and a primary path that waits", () => {
   it("names the only way to spend when it is the one that waits", () => {
     const snapshot: PolicySnapshot = { ...RELATIVE, branches: [waiting] };
     expect(digestBranch(snapshot)).toEqual({ name: "Spendable", branch: waiting });
+  });
+
+  it("does not promise the relative wait while an absolute lock stands", () => {
+    // Key A, once block 1 000 000 is reached and the coin has waited
+    // 4 320 blocks; the coin is not in a block yet.
+    const held: PolicyBranch = {
+      ...waiting,
+      timelocks: [
+        ...waiting.timelocks,
+        {
+          lock: { kind: "absolute", lock: { kind: "height", height: 1_000_000 } },
+          required: true,
+          state: { kind: "locked", until: unknown },
+        },
+      ],
+      coins: [coin({ kind: "waiting" })],
+    };
+    expect(coinWords(held, "dd:0")?.text).toBe("waiting for a block");
+    const free: PolicyBranch = { ...waiting, coins: [coin({ kind: "waiting" })] };
+    expect(coinWords(free, "dd:0")?.text).toBe("after 30 days");
+  });
+
+  it("gives no column to a branch the core does not read coin by coin", () => {
+    // Key A any time; Key B with a secret: the digest names the second
+    // path, and its coin list is empty.
+    const secret: PolicyBranch = {
+      ...waiting,
+      id: "b1",
+      role: "other",
+      label: "Other",
+      timelocks: [],
+      state: { kind: "needs_preimage" },
+      coins: [],
+      condition: { kind: "thresh", k: 2, n: 2, items: [{ kind: "key", key_id: "k1" }, { kind: "preimage", hash: "sha256" }] },
+    };
+    const open: PolicyBranch = {
+      ...waiting,
+      timelocks: [],
+      state: { kind: "spendable_now" },
+      spendable_now: true,
+      coins: [],
+      condition: { kind: "key", key_id: "k0" },
+    };
+    const snapshot: PolicySnapshot = { ...RELATIVE, branches: [open, secret] };
+    expect(digestBranch(snapshot)?.branch).toBe(secret);
+    expect(coinBranch(snapshot)).toBeNull();
+    expect(coinBranch(RELATIVE)?.name).toBe("Recovery");
   });
 });

@@ -535,6 +535,22 @@ export function digestBranch(snapshot: PolicySnapshot): NamedBranch | null {
   return timed ? { name: timed.label, branch: timed } : null;
 }
 
+/** The branch whose coins the UTXOs table reads: the one the digest
+    names, when the core reads it coin by coin. A branch with no lock,
+    or one a secret decides, lists no coin, and gets no column. */
+export function coinBranch(snapshot: PolicySnapshot): NamedBranch | null {
+  const named = digestBranch(snapshot);
+  return named && named.branch.coins.length > 0 ? named : null;
+}
+
+/** Whether a required absolute lock of the branch is still ahead. */
+function absoluteAhead(branch: PolicyBranch): boolean {
+  return branch.timelocks.some(
+    (timelock) =>
+      timelock.required && timelock.lock.kind === "absolute" && timelock.state.kind !== "unlocked",
+  );
+}
+
 /** Where one coin stands on a branch, in the digest's words. */
 export interface CoinWords {
   /** The tail after the branch's name: "in 142 days", "unlocked". */
@@ -563,7 +579,10 @@ export function coinWords(branch: PolicyBranch, outpoint: string): CoinWords | n
         glyph: "clock",
       };
     case "waiting": {
-      const wait = relativeWait(branch);
+      // The whole relative wait is what is left only when no absolute
+      // lock the branch needs still stands: one further off keeps the
+      // coin longer, and the core does not say by how much.
+      const wait = absoluteAhead(branch) ? 0 : relativeWait(branch);
       return {
         text: wait > 0 ? `after ${durationWords(wait)}` : "waiting for a block",
         tone,

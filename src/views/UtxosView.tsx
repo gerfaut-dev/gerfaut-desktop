@@ -3,7 +3,7 @@ import { useSwap } from "../lib/motion";
 import { LoadFailure } from "../components/LoadFailure";
 import { HeaderBalance, PageHeader } from "../components/PageHeader";
 import { useSnapshot, useUtxos, useWalletPolicy } from "../state/queries";
-import { digestBranch } from "../lib/policy";
+import { coinBranch } from "../lib/policy";
 import { useWalletSync } from "../state/walletSync";
 import { isFirstSync } from "../lib/syncState";
 import { UtxoTable } from "./UtxoTable";
@@ -74,7 +74,7 @@ export function UtxosView({ walletId }: { walletId: string }) {
         ) : (
           <UtxoTable
             utxos={utxos.data ?? []}
-            timed={policy.data ? digestBranch(policy.data) : null}
+            timed={policy.data ? coinBranch(policy.data) : null}
           />
         )}
       </div>

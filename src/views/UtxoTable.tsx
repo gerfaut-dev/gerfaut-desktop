@@ -23,6 +23,8 @@ const TH = clsx(
 /** Under 760px of table, the outpoint gives its room to the address:
     both cut in the middle no longer fit beside the figures. */
 const OUTPOINT = "@max-[760px]:hidden";
+/** The same, 168px further out, when the delay column takes its room. */
+const OUTPOINT_TIMED = "@max-[928px]:hidden";
 
 /** Age as a coin tells it, with no hour made up: in the mempool, then
     its depth in blocks. Under six, the state column already counts the
@@ -126,7 +128,7 @@ export function UtxoTable({
             <th scope="col" className={TH}>
               Address
             </th>
-            <th scope="col" className={clsx(TH, OUTPOINT)}>
+            <th scope="col" className={clsx(TH, timed ? OUTPOINT_TIMED : OUTPOINT)}>
               Outpoint
             </th>
             {sortHeader("age", "Age", "w-[120px]")}
@@ -189,7 +191,7 @@ function UtxoRow({
           <span className="font-ui text-[13px] text-muted">No address</span>
         )}
       </td>
-      <td className={clsx("px-3", OUTPOINT)}>
+      <td className={clsx("px-3", timed ? OUTPOINT_TIMED : OUTPOINT)}>
         <CopyText value={`${utxo.txid}:${utxo.vout}`} what="outpoint" head={8} />
       </td>
       <td className="truncate px-3 text-right tabular text-[13px] text-muted">
