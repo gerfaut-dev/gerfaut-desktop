@@ -2842,6 +2842,29 @@ describe("unused addresses only", () => {
     await openReceive();
     expect(screen.getByRole("button", { name: /Show all 6/ })).toHaveTextContent("(1 more)");
   });
+
+  /** A capped keychain used up to the cap: the fresh ones may lie past
+      it, so the card does not say every address was used. */
+  it("says the first addresses were used when the list is capped", async () => {
+    walletIpc({
+      get_settings: () => ({ ...SETTINGS, app_prefs: { ...SETTINGS.app_prefs, [UNUSED_ONLY]: "1" } }),
+      address_list: () => ({
+        external: Array.from({ length: 200 }, (_, i) => ({
+          index: i,
+          address: `tb1qaddress${i}`,
+          used: true,
+          balance_sats: 0,
+        })),
+        internal: [{ index: 0, address: "tb1qchangezero", used: true, balance_sats: 0 }],
+        truncated: true,
+      }),
+    });
+    await openReceive();
+    const external = screen.getByRole("region", { name: "External" });
+    expect(within(external).getByText("The first 200 addresses have all been used.")).toBeInTheDocument();
+    const change = screen.getByRole("region", { name: "Change" });
+    expect(within(change).getByText("Every address in this list has been used.")).toBeInTheDocument();
+  });
 });
 
 describe("transaction detail", () => {

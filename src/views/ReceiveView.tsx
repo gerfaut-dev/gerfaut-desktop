@@ -33,6 +33,9 @@ import { Switch } from "@/components/ui/switch";
 /** Rows each keychain shows before "Show all". */
 const FOLDED_ROWS = 5;
 
+/** The most addresses the core lists per keychain, the first ones. */
+const LISTED_CAP = 200;
+
 /** How many upcoming addresses the core hands out past the next unused
     one, at most. It skips the ones a payment already reached, so the
     200th is often further than 200 indexes away. */
@@ -169,7 +172,8 @@ export function ReceiveView({ walletId }: { walletId: string }) {
   const singleAddress = snapshot.data?.meta.kind.type === "single_address";
   const unusedOnly = useUi((state) => state.receiveUnusedOnly);
   const setUnusedOnly = useUi((state) => state.setReceiveUnusedOnly);
-  const filtered = unusedOnly && !singleAddress;
+  // Not before the wallet is read: a watched address is never filtered.
+  const filtered = unusedOnly && snapshot.data !== undefined && !singleAddress;
   // A watched address, or a descriptor with no wildcard, has one address
   // to give, always the one shown before: nothing to warn about.
   const oneAddress = singleAddress || (settled && entries.length === 1);
@@ -388,6 +392,7 @@ export function ReceiveView({ walletId }: { walletId: string }) {
               hint={singleAddress ? undefined : "Receive addresses, in derivation order."}
               rows={list.data.external}
               unusedOnly={filtered}
+              capped={list.data.truncated && list.data.external.length >= LISTED_CAP}
             />
             {!singleAddress && (
               <AddressCard
@@ -396,12 +401,13 @@ export function ReceiveView({ walletId }: { walletId: string }) {
                 hint="Internal addresses used by outgoing transactions."
                 rows={list.data.internal}
                 unusedOnly={filtered}
+                capped={list.data.truncated && list.data.internal.length >= LISTED_CAP}
                 empty="No change addresses revealed yet."
               />
             )}
             {list.data.truncated && (
               <p className="font-ui text-xs text-muted">
-                Long keychains are capped: only the first 200 addresses of each are listed.
+                Long keychains are capped: only the first {LISTED_CAP} addresses of each are listed.
               </p>
             )}
           </>
@@ -421,6 +427,7 @@ function AddressCard({
   empty,
   className,
   unusedOnly = false,
+  capped = false,
 }: {
   title: string;
   hint?: string;
@@ -430,6 +437,9 @@ function AddressCard({
   /** Lists only the rows never seen on chain. The count beside the
       title still tells all of them, so what is left out shows. */
   unusedOnly?: boolean;
+  /** Only the first addresses of the keychain came: one used up to
+      the cap says nothing of those past it. */
+  capped?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const listed = unusedOnly ? rows.filter((row) => !row.used) : rows;
@@ -456,7 +466,11 @@ function AddressCard({
       </div>
       {listed.length === 0 ? (
         <p className="px-3 pb-4 pt-1 font-ui text-sm text-muted">
-          {rows.length > 0 ? "Every address in this list has been used." : (empty ?? "Nothing here yet.")}
+          {rows.length === 0
+            ? (empty ?? "Nothing here yet.")
+            : capped
+              ? `The first ${LISTED_CAP} addresses have all been used.`
+              : "Every address in this list has been used."}
         </p>
       ) : (
         <>
