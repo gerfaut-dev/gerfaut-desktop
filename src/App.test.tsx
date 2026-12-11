@@ -2761,6 +2761,109 @@ describe("receive page", () => {
     await user.click(sidebar().getByRole("button", { name: "Receive" }));
     expect(await screen.findByText(/watched address/i, { selector: "p" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /next address/i })).not.toBeInTheDocument();
+    // One address, nothing to filter: whatever the vault holds, no
+    // switch, and the row stays.
+    expect(screen.queryByRole("switch", { name: "Unused addresses only" })).not.toBeInTheDocument();
+  });
+});
+
+describe("unused addresses only", () => {
+  const UNUSED_ONLY = "receive.unused_only";
+
+  async function openReceive() {
+    renderApp();
+    const user = userEvent.setup();
+    await screen.findByText("Bitcoin price");
+    await user.click(sidebar().getByRole("button", { name: "Receive" }));
+    await screen.findByRole("region", { name: "Change" });
+    return user;
+  }
+
+  /** Off on a vault that never held it, the one every install from
+      before the switch has: every address listed. On, only the fresh
+      ones, and a card with none says why it is empty. The choice is
+      written for the next launch, both ways. */
+  it("starts off, then lists only fresh addresses and keeps the choice", async () => {
+    const written: [string, string][] = [];
+    walletIpc({
+      set_app_pref: (args) => {
+        written.push([String(args.key), String(args.value)]);
+        return undefined;
+      },
+    });
+    const user = await openReceive();
+    const toggle = screen.getByRole("switch", { name: "Unused addresses only" });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getAllByText("Used")).toHaveLength(2);
+    expect(screen.getAllByText("Fresh")).toHaveLength(1);
+
+    await user.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(screen.queryByText("Used")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Fresh")).toHaveLength(1);
+    const change = screen.getByRole("region", { name: "Change" });
+    expect(within(change).getByText("Every address in this list has been used.")).toBeInTheDocument();
+    expect(written).toContainEqual([UNUSED_ONLY, "1"]);
+
+    // By the label too, and back to every address.
+    await user.click(screen.getByText("Unused addresses only"));
+    expect(toggle).not.toBeChecked();
+    expect(screen.getAllByText("Used")).toHaveLength(2);
+    expect(written.at(-1)).toEqual([UNUSED_ONLY, "0"]);
+  });
+
+  /** What an earlier run left on: the page opens filtered. */
+  it("opens filtered when the vault holds it on", async () => {
+    walletIpc({
+      get_settings: () => ({ ...SETTINGS, app_prefs: { ...SETTINGS.app_prefs, [UNUSED_ONLY]: "1" } }),
+    });
+    await openReceive();
+    expect(screen.getByRole("switch", { name: "Unused addresses only" })).toBeChecked();
+    expect(screen.queryByText("Used")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Fresh")).toHaveLength(1);
+  });
+
+  /** The fold counts what the filter leaves, not what the card holds. */
+  it("folds the fresh rows only", async () => {
+    const row = (index: number, used: boolean) => ({
+      index,
+      address: `tb1qaddress${index}`,
+      used,
+      balance_sats: 0,
+    });
+    walletIpc({
+      get_settings: () => ({ ...SETTINGS, app_prefs: { ...SETTINGS.app_prefs, [UNUSED_ONLY]: "1" } }),
+      address_list: () => ({
+        external: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => row(i, i < 2)),
+        internal: [],
+        truncated: false,
+      }),
+    });
+    await openReceive();
+    expect(screen.getByRole("button", { name: /Show all 6/ })).toHaveTextContent("(1 more)");
+  });
+
+  /** A capped keychain used up to the cap: the fresh ones may lie past
+      it, so the card does not say every address was used. */
+  it("says the first addresses were used when the list is capped", async () => {
+    walletIpc({
+      get_settings: () => ({ ...SETTINGS, app_prefs: { ...SETTINGS.app_prefs, [UNUSED_ONLY]: "1" } }),
+      address_list: () => ({
+        external: Array.from({ length: 200 }, (_, i) => ({
+          index: i,
+          address: `tb1qaddress${i}`,
+          used: true,
+          balance_sats: 0,
+        })),
+        internal: [{ index: 0, address: "tb1qchangezero", used: true, balance_sats: 0 }],
+        truncated: true,
+      }),
+    });
+    await openReceive();
+    const external = screen.getByRole("region", { name: "External" });
+    expect(within(external).getByText("The first 200 addresses have all been used.")).toBeInTheDocument();
+    const change = screen.getByRole("region", { name: "Change" });
+    expect(within(change).getByText("Every address in this list has been used.")).toBeInTheDocument();
   });
 });
 
