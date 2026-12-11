@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useSwap } from "../lib/motion";
 import { clsx } from "clsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { renderSVG } from "uqr";
 import { AddressChip } from "../components/AddressChip";
@@ -27,6 +27,8 @@ import {
   useSnapshot,
 } from "../state/queries";
 import { useClipboard } from "../state/clipboard";
+import { useUi } from "../state/store";
+import { Switch } from "@/components/ui/switch";
 
 /** Rows each keychain shows before "Show all". */
 const FOLDED_ROWS = 5;
@@ -165,6 +167,9 @@ export function ReceiveView({ walletId }: { walletId: string }) {
     setOffset(next);
   };
   const singleAddress = snapshot.data?.meta.kind.type === "single_address";
+  const unusedOnly = useUi((state) => state.receiveUnusedOnly);
+  const setUnusedOnly = useUi((state) => state.setReceiveUnusedOnly);
+  const filtered = unusedOnly && !singleAddress;
   // A watched address, or a descriptor with no wildcard, has one address
   // to give, always the one shown before: nothing to warn about.
   const oneAddress = singleAddress || (settled && entries.length === 1);
@@ -182,7 +187,17 @@ export function ReceiveView({ walletId }: { walletId: string }) {
 
   return (
     <div className="pb-8">
-      <PageHeader title="Receive" />
+      <PageHeader
+        title="Receive"
+        aside={
+          // A watched address has one row: nothing to filter. Waits for
+          // the wallet, so the switch never shows only to go.
+          snapshot.data &&
+          !singleAddress && (
+            <UnusedOnlySwitch checked={unusedOnly} onChange={setUnusedOnly} />
+          )
+        }
+      />
 
       {addresses.isPending && (
         <p className="font-ui text-sm text-muted">Deriving address…</p>
@@ -372,6 +387,7 @@ export function ReceiveView({ walletId }: { walletId: string }) {
               title={singleAddress ? "Watched address" : "External"}
               hint={singleAddress ? undefined : "Receive addresses, in derivation order."}
               rows={list.data.external}
+              unusedOnly={filtered}
             />
             {!singleAddress && (
               <AddressCard
@@ -379,6 +395,7 @@ export function ReceiveView({ walletId }: { walletId: string }) {
                 title="Change"
                 hint="Internal addresses used by outgoing transactions."
                 rows={list.data.internal}
+                unusedOnly={filtered}
                 empty="No change addresses revealed yet."
               />
             )}
@@ -403,16 +420,21 @@ function AddressCard({
   rows,
   empty,
   className,
+  unusedOnly = false,
 }: {
   title: string;
   hint?: string;
   rows: AddressRow[];
   empty?: string;
   className?: string;
+  /** Lists only the rows never seen on chain. The count beside the
+      title still tells all of them, so what is left out shows. */
+  unusedOnly?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const shown = expanded ? rows : rows.slice(0, FOLDED_ROWS);
-  const hidden = rows.length - shown.length;
+  const listed = unusedOnly ? rows.filter((row) => !row.used) : rows;
+  const shown = expanded ? listed : listed.slice(0, FOLDED_ROWS);
+  const hidden = listed.length - shown.length;
   const used = rows.filter((row) => row.used).length;
 
   return (
@@ -432,8 +454,10 @@ function AddressCard({
         </h2>
         {hint && <p className="font-ui text-xs text-muted">{hint}</p>}
       </div>
-      {rows.length === 0 ? (
-        <p className="px-3 pb-4 pt-1 font-ui text-sm text-muted">{empty ?? "Nothing here yet."}</p>
+      {listed.length === 0 ? (
+        <p className="px-3 pb-4 pt-1 font-ui text-sm text-muted">
+          {rows.length > 0 ? "Every address in this list has been used." : (empty ?? "Nothing here yet.")}
+        </p>
       ) : (
         <>
           {/* Fixed columns: the address takes what the three others
@@ -455,7 +479,7 @@ function AddressCard({
                     "transition-colors hover:bg-sunken/60 [&>td]:border-b [&>td]:border-border",
                     // The last row's rule parts it from the control under
                     // it; with none, the card's own edge is enough.
-                    rows.length <= FOLDED_ROWS && "last:[&>td]:border-b-0",
+                    listed.length <= FOLDED_ROWS && "last:[&>td]:border-b-0",
                   )}
                 >
                   <td className="tabular px-3 py-2 text-[13px] text-muted">{row.index}</td>
@@ -476,7 +500,7 @@ function AddressCard({
               ))}
             </tbody>
           </table>
-          {rows.length > FOLDED_ROWS && (
+          {listed.length > FOLDED_ROWS && (
             <button
               type="button"
               onClick={() => setExpanded(!expanded)}
@@ -491,7 +515,7 @@ function AddressCard({
               ) : (
                 <>
                   <ChevronDown size={14} strokeWidth={1.75} aria-hidden />
-                  Show all {rows.length}
+                  Show all {listed.length}
                   <span className="font-normal">({hidden} more)</span>
                 </>
               )}
@@ -500,6 +524,27 @@ function AddressCard({
         </>
       )}
     </section>
+  );
+}
+
+/** "Unused addresses only", beside the page's title: a switch, since
+    it takes effect at once, named by its label, which takes the click
+    too. Kept for every wallet and every launch. */
+function UnusedOnlySwitch({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex shrink-0 items-center gap-2.5 pb-1.5">
+      <label htmlFor={id} className="cursor-pointer font-ui text-sm font-medium text-text">
+        Unused addresses only
+      </label>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </div>
   );
 }
 
