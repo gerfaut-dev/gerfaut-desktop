@@ -1,8 +1,9 @@
 import { clsx } from "clsx";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Clock, Copy } from "lucide-react";
 import { useState } from "react";
 import type { UtxoInfo } from "../lib/ipc";
 import { MASKED, MASKED_SPOKEN, formatAmount, formatBlocks, truncateMiddle } from "../lib/format";
+import { coinWords, type NamedBranch } from "../lib/policy";
 import { useFiatValue } from "../components/Amount";
 import { EmptyState } from "../components/EmptyState";
 import { HEADER_CELL, StateCell } from "../components/StateCell";
@@ -22,6 +23,8 @@ const TH = clsx(
 /** Under 760px of table, the outpoint gives its room to the address:
     both cut in the middle no longer fit beside the figures. */
 const OUTPOINT = "@max-[760px]:hidden";
+/** The same, 168px further out, when the delay column takes its room. */
+const OUTPOINT_TIMED = "@max-[928px]:hidden";
 
 /** Age as a coin tells it, with no hour made up: in the mempool, then
     its depth in blocks. Under six, the state column already counts the
@@ -33,8 +36,16 @@ function age(confirmations: number): string {
 /** Dense UTXO table at 40px a row: amount and fiat in columns of their
     own on one line, identifiers as bare mono text whose copy icon shows
     on row hover and on focus, Amount and Age sortable, the state first
-    with the same check rule as the transactions. */
-export function UtxoTable({ utxos }: { utxos: UtxoInfo[] }) {
+    with the same check rule as the transactions. With `timed`, the
+    branch the Overview's policy row names, a last column says where
+    each coin stands on it, in that row's words. */
+export function UtxoTable({
+  utxos,
+  timed = null,
+}: {
+  utxos: UtxoInfo[];
+  timed?: NamedBranch | null;
+}) {
   const { fiatEnabled, masked } = useUi();
   const [sort, setSort] = useState<Sort>(null);
 
@@ -117,15 +128,25 @@ export function UtxoTable({ utxos }: { utxos: UtxoInfo[] }) {
             <th scope="col" className={TH}>
               Address
             </th>
-            <th scope="col" className={clsx(TH, OUTPOINT)}>
+            <th scope="col" className={clsx(TH, timed ? OUTPOINT_TIMED : OUTPOINT)}>
               Outpoint
             </th>
             {sortHeader("age", "Age", "w-[120px]")}
+            {timed && (
+              <th scope="col" className={clsx(TH, "w-[168px]")}>
+                {timed.name}
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {rows.map((utxo) => (
-            <UtxoRow key={`${utxo.txid}:${utxo.vout}`} utxo={utxo} showFiat={showFiat} />
+            <UtxoRow
+              key={`${utxo.txid}:${utxo.vout}`}
+              utxo={utxo}
+              showFiat={showFiat}
+              timed={timed}
+            />
           ))}
         </tbody>
       </table>
@@ -133,7 +154,15 @@ export function UtxoTable({ utxos }: { utxos: UtxoInfo[] }) {
   );
 }
 
-function UtxoRow({ utxo, showFiat }: { utxo: UtxoInfo; showFiat: boolean }) {
+function UtxoRow({
+  utxo,
+  showFiat,
+  timed,
+}: {
+  utxo: UtxoInfo;
+  showFiat: boolean;
+  timed: NamedBranch | null;
+}) {
   const { masked, unit } = useUi();
   const fiat = useFiatValue(utxo.value_sats);
   return (
@@ -162,13 +191,45 @@ function UtxoRow({ utxo, showFiat }: { utxo: UtxoInfo; showFiat: boolean }) {
           <span className="font-ui text-[13px] text-muted">No address</span>
         )}
       </td>
-      <td className={clsx("px-3", OUTPOINT)}>
+      <td className={clsx("px-3", timed ? OUTPOINT_TIMED : OUTPOINT)}>
         <CopyText value={`${utxo.txid}:${utxo.vout}`} what="outpoint" head={8} />
       </td>
       <td className="truncate px-3 text-right tabular text-[13px] text-muted">
         {age(utxo.confirmations)}
       </td>
+      {timed && (
+        <td className="px-3">
+          <CoinDelay timed={timed} outpoint={`${utxo.txid}:${utxo.vout}`} />
+        </td>
+      )}
     </tr>
+  );
+}
+
+const TONE_TEXT = {
+  confirmed: "text-confirmed",
+  pending: "text-pending",
+  neutral: "text-muted",
+} as const;
+
+/** Where a coin stands on the timed branch: a glyph and the words of
+    the Overview's policy row, in the core's tone, so the colour never
+    says it alone. Empty for a coin the policy has not counted yet, the
+    two lists being read apart. */
+function CoinDelay({ timed, outpoint }: { timed: NamedBranch; outpoint: string }) {
+  const words = coinWords(timed.branch, outpoint);
+  if (!words) return null;
+  const Glyph = words.glyph === "check" ? Check : Clock;
+  const text = words.text.charAt(0).toUpperCase() + words.text.slice(1);
+  return (
+    <span
+      data-coin-delay
+      title={`${timed.name} ${words.text}`}
+      className={clsx("flex min-w-0 items-center gap-1.5 font-ui text-[13px]", TONE_TEXT[words.tone])}
+    >
+      <Glyph size={14} strokeWidth={1.5} aria-hidden className="shrink-0" />
+      <span className="truncate">{text}</span>
+    </span>
   );
 }
 

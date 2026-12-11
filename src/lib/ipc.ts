@@ -412,6 +412,26 @@ export interface PolicyBranch {
   state: BranchState;
   spendable_now: boolean;
   tone: BranchTone;
+  /** Where each coin stands on this branch, the reading `state` sums
+      up: the nearest locked one is its `next`. Empty with no timelock,
+      with a hash preimage to reveal, or with no coin. */
+  coins: CoinStanding[];
+}
+
+/** Where one coin stands on one branch: open, waiting while a relative
+    lock's count has not started (the coin is not confirmed yet), or
+    locked until `until` has passed. */
+export type CoinState =
+  | { kind: "unlocked" }
+  | { kind: "waiting" }
+  | { kind: "locked"; until: Remaining };
+
+/** One coin as one branch sees it, with the core's tone. */
+export interface CoinStanding {
+  /** `txid:vout`. */
+  outpoint: string;
+  state: CoinState;
+  tone: BranchTone;
 }
 
 /** A wallet's policy read against the chain. A watched address has no

@@ -142,6 +142,7 @@ const SINGLE_KEY_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      coins: [],
     },
   ],
   tip_height: 200_000,
@@ -199,6 +200,7 @@ const LIANA_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      coins: [],
     },
     {
       id: "b1",
@@ -224,6 +226,7 @@ const LIANA_POLICY: PolicySnapshot = {
       state: { kind: "per_coin", unlocked: 1, waiting: 0, locked: 2, next: NEXT_COIN },
       spendable_now: false,
       tone: "neutral",
+      coins: [],
     },
   ],
   tip_height: 200_000,
@@ -259,6 +262,7 @@ const MULTISIG_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      coins: [],
     },
   ],
   tip_height: 200_000,
@@ -286,6 +290,7 @@ const ANY_KEY_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      coins: [],
     },
     {
       id: "b1",
@@ -297,6 +302,7 @@ const ANY_KEY_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      coins: [],
     },
   ],
 };
@@ -327,6 +333,7 @@ const ANY_OF_THREE_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      coins: [],
     },
   ],
 };
@@ -401,6 +408,7 @@ function timeLocked(seconds: number, tone: BranchTone): PolicySnapshot {
         state: { kind: "locked", until: remaining },
         spendable_now: false,
         tone,
+        coins: [],
       },
     ],
   };
@@ -447,6 +455,7 @@ function heightLocked(blocks: number, tone: BranchTone = "neutral"): PolicySnaps
         state: { kind: "locked", until: remaining },
         spendable_now: false,
         tone,
+        coins: [],
       },
     ],
   };

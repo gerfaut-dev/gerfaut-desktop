@@ -4,7 +4,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { UtxoInfo } from "../lib/ipc";
+import { digestBranch, type NamedBranch } from "../lib/policy";
 import { useUi } from "../state/store";
+import { MULTISIG, RECOVERY_PATHS } from "../test/corePolicies";
 import { PRICE_TABLE } from "../test/fixtures";
 import { UtxoTable } from "./UtxoTable";
 
@@ -26,7 +28,7 @@ function utxo(vout: number, confirmations: number): UtxoInfo {
 
 /** The table with what its amounts ask for: the settings and a price
     table, no price. */
-function renderTable(utxos: UtxoInfo[]) {
+function renderTable(utxos: UtxoInfo[], timed: NamedBranch | null = null) {
   mockIPC((cmd) => {
     if (cmd === "get_settings") return { active_network: "signet", app_prefs: {} };
     if (cmd === "price_table") return PRICE_TABLE;
@@ -35,7 +37,7 @@ function renderTable(utxos: UtxoInfo[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <UtxoTable utxos={utxos} />
+      <UtxoTable utxos={utxos} timed={timed} />
     </QueryClientProvider>,
   );
 }
@@ -70,6 +72,39 @@ describe("UtxoTable", () => {
     const pending = rowOf(2);
     expect(pending.querySelector("[data-tone='pending']")).toHaveTextContent("Pending");
     expect(pending.querySelector("[data-glyph='pie']")).toBe(null);
+  });
+
+  /** The coins of the core's three-path wallet, under the branch the
+      Overview names: one past the lock, one 319 blocks off, one not in
+      a block yet. */
+  it("says where each coin stands on the recovery path", () => {
+    const coin = (tag: string, confirmations: number): UtxoInfo => ({
+      ...utxo(0, confirmations),
+      txid: tag.repeat(32),
+    });
+    renderTable([coin("aa", 60_001), coin("bb", 4_001), coin("cc", 0)], digestBranch(RECOVERY_PATHS));
+
+    expect(screen.getByRole("columnheader", { name: "Recovery" })).toBeInTheDocument();
+    const delay = (tag: string) => {
+      const row = screen.getByText(tag.repeat(4), { exact: false }).closest("tr");
+      return row?.querySelector("[data-coin-delay]");
+    };
+    expect(delay("aa")).toHaveTextContent("Unlocked");
+    expect(delay("aa")).toHaveClass("text-confirmed");
+    expect(delay("bb")).toHaveTextContent("In 2 days");
+    expect(delay("bb")).toHaveClass("text-pending");
+    expect(delay("cc")).toHaveTextContent("After 30 days");
+    expect(delay("cc")).toHaveClass("text-muted");
+  });
+
+  /** A policy with no timed path adds no column. */
+  it("has no delay column without a timed path", () => {
+    expect(digestBranch(MULTISIG)).toBeNull();
+    renderTable([utxo(0, 9)], digestBranch(MULTISIG));
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).not.toContain(
+      "Recovery",
+    );
+    expect(document.querySelector("[data-coin-delay]")).toBeNull();
   });
 
   /** A settled coin's check keeps its word for a screen reader. */
