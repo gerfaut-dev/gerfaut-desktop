@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
   BackendCheck,
   BackendConfig,
@@ -1483,8 +1483,12 @@ describe("Automatic through Tor", () => {
 
   /** Saved off, the Tor card says so at once: the indicators read the
       transport again every few seconds, and those seconds would still
-      say Tor of syncs that already go out without it. */
+      say Tor of syncs that already go out without it. Those readings
+      stop with the window in the background, so here only the save can
+      bring the news. */
   it("leaves the Tor card saying so as soon as it is saved off", async () => {
+    focusManager.setFocused(false);
+    onTestFinished(() => focusManager.setFocused(undefined));
     let through = true;
     mockSettingsIpc({
       tor_activity: () => (through ? { state: "on", via: "embedded" } : { state: "off" }),
