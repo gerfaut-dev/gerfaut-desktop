@@ -226,7 +226,7 @@ describe("exporting a backup", () => {
     const user = userEvent.setup();
 
     await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.type(screen.getByLabelText("Confirm password"), "correct hors");
+    await user.type(screen.getByLabelText("Confirm password"), "correct house");
     await user.click(screen.getByRole("button", { name: /create backup/i }));
 
     expect(await screen.findByText("The two passwords differ.")).toBeInTheDocument();
