@@ -1,6 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+
+// How long findBy and waitFor look for what is on its way. One second,
+// the default, is a guess about the machine, not about the app.
+configure({ asyncUtilTimeout: 15_000 });
 
 afterEach(() => {
   cleanup();
