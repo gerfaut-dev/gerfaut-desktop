@@ -303,8 +303,9 @@ export function BackupExportModal({
   const [problem, setProblem] = useState<string | null>(null);
   const [bundle, setBundle] = useState<BackupBundle | null>(null);
   const [showQr, setShowQr] = useState(false);
-  const openRef = useRef(isOpen);
-  openRef.current = isOpen;
+  // Counts the closings: a backup answers for the opening that asked for
+  // it, and not for the next one.
+  const turn = useRef(0);
 
   const onNetwork = wallets.filter((w) => w.network === activeNetwork);
   // Both modals stay mounted while closed, so an answer that lands
@@ -312,6 +313,7 @@ export function BackupExportModal({
   // opening — with the password and the options they abandoned.
   useEffect(() => {
     if (!isOpen) {
+      turn.current += 1;
       setPassword("");
       setConfirm("");
       setProblem(null);
@@ -341,6 +343,7 @@ export function BackupExportModal({
       return;
     }
     setProblem(null);
+    const asked = turn.current;
     try {
       const made = await exportBackup.mutateAsync({
         options: {
@@ -349,10 +352,10 @@ export function BackupExportModal({
         },
         password,
       });
-      if (!openRef.current) return;
+      if (asked !== turn.current) return;
       setBundle(made);
     } catch (error) {
-      if (!openRef.current) return;
+      if (asked !== turn.current) return;
       setProblem(sentence(plainMessage(error)));
     }
   };

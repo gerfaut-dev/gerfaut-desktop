@@ -451,6 +451,33 @@ describe("exporting a backup", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("never offers a backup left behind by closing the window", async () => {
+    const made: ((bundle: unknown) => void)[] = [];
+    mockIPC((cmd) => {
+      if (cmd === "export_backup") return new Promise((resolve) => made.push(resolve));
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const modal = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <BackupExportModal open={open} onClose={() => {}} wallets={WALLETS} activeNetwork="signet" />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(modal(true));
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Password"), "old password");
+    await user.type(screen.getByLabelText("Confirm password"), "old password");
+    await user.click(screen.getByRole("button", { name: /create backup/i }));
+
+    rerender(modal(false));
+    rerender(modal(true));
+    await act(async () =>
+      made[0]({ data: "R0ZCQUNLVVA=", frames: ["ur:bytes/aaa"], wallet_count: 2, size_bytes: 512 }),
+    );
+    expect(screen.queryByRole("button", { name: /save file/i })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toHaveValue("");
+  });
 });
 
 describe("restoring a backup", () => {
