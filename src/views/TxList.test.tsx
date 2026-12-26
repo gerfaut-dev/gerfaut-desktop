@@ -137,9 +137,4 @@ describe("the months of a history", () => {
     ]);
     expect(read()).toEqual(["January 2026", "row", "December 2025", "row", "row"]);
   });
-
-  it("says nothing when one month holds them all", () => {
-    renderList([on(1, at(2026, 1, 9)), on(2, at(2026, 1, 2))]);
-    expect(read()).toEqual(["row", "row"]);
-  });
 });

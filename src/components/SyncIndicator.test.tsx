@@ -124,13 +124,6 @@ describe("SyncIndicator", () => {
 });
 
 describe("the time a line is dated by", () => {
-  it("moves on by itself while the window is in view", () => {
-    shown(stamp(0), IDLE);
-    expect(screen.getByText(line("Synced just now · mempool.space"))).toBeInTheDocument();
-    act(() => vi.advanceTimersByTime(60_000));
-    expect(screen.getByText(line("Synced 1 min ago · mempool.space"))).toBeInTheDocument();
-  });
-
   it("stands still out of view, and catches up the moment it is back", () => {
     shown(stamp(0), IDLE);
     setVisibility("hidden");

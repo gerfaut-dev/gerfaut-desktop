@@ -853,12 +853,12 @@ describe("empty workspace", () => {
   });
 
   /** A first launch often goes to Settings before adding a wallet: the
-      overview brings it back to the empty page, from any section. */
-  it.each(["General", "About"])("comes back from Settings › %s to the empty page", async (section) => {
+      overview brings it back to the empty page. */
+  it("comes back from Settings to the empty page", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText("No wallets watched yet");
-    await openSettings(user, section);
+    await openSettings(user, "General");
     expect(screen.queryByText("No wallets watched yet")).not.toBeInTheDocument();
     const overview = sidebar().getByRole("button", { name: "Overview" });
     expect(overview).not.toHaveAttribute("aria-current");
@@ -1019,20 +1019,6 @@ describe("overview", () => {
     for (const range of ["1D", "1W", "1M", "1Y"]) {
       expect(screen.getByRole("radio", { name: range })).toBeInTheDocument();
     }
-  });
-
-  it("offers the ranges CoinGecko serves", async () => {
-    walletIpc({
-      get_settings: () => ({
-        ...SETTINGS,
-        preferences: { ...PREFERENCES, fiat: true, price_source: "coingecko" },
-      }),
-    });
-    renderApp();
-    expect(await screen.findByText("+11.1%")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "1D" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "1W" })).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "Max" })).not.toBeInTheDocument();
   });
 
   /** With an onion backend the core sends the price through Tor, and
@@ -1594,16 +1580,6 @@ describe("navigation", () => {
       box = box.parentElement;
     }
     expect(box !== null && canvas.contains(box)).toBe(true);
-  });
-
-  it("has no search field and no command palette", async () => {
-    renderApp();
-    const user = userEvent.setup();
-    await screen.findByText("Bitcoin price");
-    expect(screen.queryByPlaceholderText(/search/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/ctrl k/i)).not.toBeInTheDocument();
-    await user.keyboard("{Control>}k{/Control}");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 

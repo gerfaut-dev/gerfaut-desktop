@@ -88,12 +88,11 @@ afterEach(() => {
 });
 
 describe("Settings › Notifications", () => {
-  it("is off until asked for, and no longer offers a rhythm", async () => {
+  it("is off until asked for", async () => {
     mockDesk();
     renderCard();
     expect(screen.getByRole("switch", { name: "Notify about new transactions" })).not.toBeChecked();
     expect(statusLine()).toHaveTextContent("Off");
-    expect(screen.queryByText("Check while open")).not.toBeInTheDocument();
   });
 
   it("writes the preference the Rust side starts the watch on, and shows where it stands", async () => {

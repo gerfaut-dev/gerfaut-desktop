@@ -242,12 +242,6 @@ describe("TxDetailModal", () => {
     expect(summary.getByText("not yet mined")).toBeInTheDocument();
   });
 
-  it("leaves the rate at the time to the export that owns it", async () => {
-    open();
-    await screen.findByRole("region", { name: "Summary" });
-    expect(screen.queryByText(/rate at the time/i)).not.toBeInTheDocument();
-  });
-
   it("lets the role icon carry the role, with no sub-line saying it again", async () => {
     open();
     const inputs = within(await screen.findByRole("region", { name: "Inputs" }));

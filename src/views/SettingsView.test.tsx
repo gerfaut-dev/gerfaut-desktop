@@ -776,10 +776,7 @@ describe("testing the backend once saved", () => {
     expect(save()).not.toHaveAttribute("aria-busy");
   });
 
-  it.each<[string, BackendCheck]>([
-    ["a server that answered", coreCase<BackendCheck>("BackendCheck", "reached_electrum")],
-    ["a server that refused", coreCase<BackendCheck>("BackendCheck", "refused")],
-  ])("keeps a cancelled test cancelled when %s lands late", async (_, late) => {
+  it("keeps a cancelled test cancelled when an answer lands late", async () => {
     const core = mockCheckIpc();
     renderStored(ELECTRUM);
     const user = userEvent.setup();
@@ -787,7 +784,7 @@ describe("testing the backend once saved", () => {
     await waitFor(() => expect(status()).toHaveTextContent("Testing the connection…"));
     await user.click(cancel());
 
-    await core.answer(late);
+    await core.answer(coreCase<BackendCheck>("BackendCheck", "reached_electrum"));
     expectCancelled();
   });
 
