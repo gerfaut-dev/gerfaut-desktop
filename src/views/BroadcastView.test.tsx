@@ -1360,8 +1360,6 @@ describe("BroadcastView, a check that fails after an answer", () => {
 
   const NOW = () => Math.floor(Date.now() / 1000);
   const DOWN = { kind: "backend", message: "connection refused" };
-  // The status query tries once more before it gives up, a second on.
-  const LATE = { timeout: 4000 };
 
   it.each([
     [
@@ -1389,7 +1387,7 @@ describe("BroadcastView, a check that fails after an answer", () => {
       await screen.findByText(pill);
       await fail();
 
-      const badge = await screen.findByText("Could not check", undefined, LATE);
+      const badge = await screen.findByText("Could not check");
       expect(badge).toHaveClass("bg-pending-surface", "text-pending");
       expect(badge.querySelector(".lucide-triangle-alert")).toBeInTheDocument();
       expect(screen.queryByText(pill)).not.toBeInTheDocument();
@@ -1401,7 +1399,7 @@ describe("BroadcastView, a check that fails after an answer", () => {
 
   it("says it could not check a transaction it never had an answer for", async () => {
     await checkThenFail(null, DOWN);
-    const badge = await screen.findByText("Could not check", undefined, LATE);
+    const badge = await screen.findByText("Could not check");
     expect(badge).toHaveClass("bg-pending-surface", "text-pending");
     expect(screen.getByText("The backend did not answer. Try again in a moment.")).toBeInTheDocument();
     expect(screen.queryByText(/Last answer/)).not.toBeInTheDocument();
@@ -1422,7 +1420,7 @@ describe("BroadcastView, a check that fails after an answer", () => {
       return undefined;
     });
     await send(user);
-    await screen.findByText("Could not check", undefined, LATE);
+    await screen.findByText("Could not check");
 
     const asked = held<BroadcastStatus>();
     answer = () => asked.promise;

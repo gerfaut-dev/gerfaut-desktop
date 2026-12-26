@@ -1031,9 +1031,7 @@ describe("overview", () => {
     });
     renderApp();
     expect(
-      await screen.findByText("Tor is not available, so no price was asked.", undefined, {
-        timeout: 5000,
-      }),
+      await screen.findByText("Tor is not available, so no price was asked."),
     ).toBeInTheDocument();
     expect(screen.queryByText("The price source did not answer.")).not.toBeInTheDocument();
   });
@@ -2077,13 +2075,8 @@ describe("display settings", () => {
         void client.refetchQueries({ queryKey: ["price"] });
         void client.refetchQueries({ queryKey: ["price-history"] });
       });
-      await waitFor(() => expect(screen.queryByText("€150.00")).not.toBeInTheDocument(), {
-        timeout: 5000,
-      });
-      await waitFor(
-        () => expect(screen.getByText("The price source did not answer.")).toBeInTheDocument(),
-        { timeout: 5000 },
-      );
+      await waitFor(() => expect(screen.queryByText("€150.00")).not.toBeInTheDocument());
+      expect(await screen.findByText("The price source did not answer.")).toBeInTheDocument();
       expect(screen.queryByText("+11.1%")).not.toBeInTheDocument();
       // Asked all the same: the core, not the webview, knows the network.
       expect(asked).toEqual(expect.arrayContaining(["fetch_price", "fetch_price_history"]));
@@ -2359,9 +2352,7 @@ describe("display settings", () => {
       );
       renderApp();
       const user = userEvent.setup();
-      expect(
-        await screen.findByText("The price source did not answer.", undefined, { timeout: 5000 }),
-      ).toBeInTheDocument();
+      expect(await screen.findByText("The price source did not answer.")).toBeInTheDocument();
       expect(credits()).toHaveLength(0);
 
       // Shown again, the amounts are credited.
@@ -2496,9 +2487,7 @@ describe("receive page", () => {
     expect(await screen.findByText("m/84'/1'/0'/0/1")).toBeInTheDocument();
   });
 
-  // Twenty clicks, each a round trip to the mocked core: past the
-  // default five seconds on a busy machine, with nothing wrong.
-  it("warns beyond the gap limit", { timeout: 20_000 }, async () => {
+  it("warns beyond the gap limit", async () => {
     walletIpc();
     renderApp();
     const user = userEvent.setup();
