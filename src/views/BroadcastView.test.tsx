@@ -871,6 +871,12 @@ describe("BroadcastView", () => {
     const user = mount();
     await preview(user);
     expect(screen.getByRole("region", { name: "Inputs" })).toHaveTextContent("Inputs (1) · •••••");
+
+    // Nor does the last screen before the send say its fee.
+    await user.click(screen.getByRole("button", { name: "Broadcast" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("•••••")).toBeInTheDocument();
+    expect(dialog.queryByText(/BTC|sat/)).not.toBeInTheDocument();
   });
 
   it("tells no amount in a caution once amounts are hidden", async () => {
