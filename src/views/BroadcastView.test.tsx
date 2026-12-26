@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BroadcastView, MAX_TRANSACTION_FILE_BYTES } from "./BroadcastView";
 import type { BroadcastStatus, Network, RecentBroadcast, TxPreview, TxWarning } from "../lib/ipc";
 import { excursionSince } from "../lib/excursion";
+import { Balance } from "../components/Amount";
 import { ShellNotices } from "../components/ShellNotices";
 import { useBroadcastPage } from "../state/broadcastPage";
 import { useLock } from "../state/lock";
@@ -116,9 +118,14 @@ let kept: RecentBroadcast[] = [];
 /** The vault refuses to write: a forget fails. */
 let unwritable = false;
 
-function mount(preview: TxPreview = PREVIEW, standing: BroadcastStatus = status()) {
+function mount(
+  preview: TxPreview = PREVIEW,
+  standing: BroadcastStatus = status(),
+  beside: ReactNode = null,
+) {
   mockIPC((cmd, args) => {
     const payload = (args ?? {}) as Record<string, string>;
+    if (cmd === "get_settings") return { active_network: "signet", app_prefs: {} };
     if (cmd === "preview_transaction") return preview;
     if (cmd === "broadcast_transaction") {
       kept = [
@@ -141,6 +148,7 @@ function mount(preview: TxPreview = PREVIEW, standing: BroadcastStatus = status(
   render(
     <QueryClientProvider client={client}>
       <BroadcastView network="signet" />
+      {beside}
     </QueryClientProvider>,
   );
   return userEvent.setup();
@@ -822,20 +830,15 @@ describe("BroadcastView", () => {
     // The preview and the transaction detail are one page with two
     // entries: a row that carries euros here and only bitcoin there
     // would be the same list drawn by two rules.
-    // The price query only runs because something on screen asks for a
-    // rate, so putting a fiat line back here would fetch one and make
-    // the euro figure appear: the absence below is what guards it.
+    // A balance beside the page shows euros: the rate is in, and a fiat
+    // line put back here would show some too.
     useUi.setState({ fiatEnabled: true, fiatCurrency: "eur", fiatSource: "coingecko" });
-    const user = mount();
+    const user = mount(PREVIEW, status(), <Balance sats={150_000} />);
     await preview(user);
+    await screen.findByText(formatFiat(150_000, RATE, "eur", "signet"));
     const region = screen.getByRole("region", { name: "Outputs" });
     const outputs = within(region);
     expect(outputs.getByText("0.00150000 BTC")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(
-        outputs.queryByText(formatFiat(150_000, RATE, "eur", "mainnet")),
-      ).not.toBeInTheDocument(),
-    );
     expect(region.textContent ?? "").not.toMatch(/[€$£¥]/);
   });
 

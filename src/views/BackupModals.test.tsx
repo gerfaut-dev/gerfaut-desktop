@@ -791,9 +791,12 @@ describe("restoring a backup", () => {
     await user.click(screen.getByRole("button", { name: /open backup/i }));
     expect(await screen.findByText(sentence)).toBeInTheDocument();
 
+    // Typing takes the first refusal away: the second brings its own.
+    await user.type(screen.getByLabelText("Password"), "!");
+    expect(screen.queryByText(sentence)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /open backup/i }));
-    await waitFor(() => expect(attempt).toBe(2));
     expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(attempt).toBe(2);
     expect(screen.queryByText(/wrong password/i)).not.toBeInTheDocument();
   });
 
