@@ -296,6 +296,7 @@ export function BackupExportModal({
 }) {
   const { showToast } = useUi();
   const exportBackup = useExportBackup();
+  const forgetExport = exportBackup.reset;
   const [scope, setScope] = useState<"all" | "network">("all");
   const [includeSettings, setIncludeSettings] = useState(false);
   const [password, setPassword] = useState("");
@@ -319,8 +320,9 @@ export function BackupExportModal({
       setProblem(null);
       setBundle(null);
       setShowQr(false);
+      forgetExport();
     }
-  }, [isOpen]);
+  }, [isOpen, forgetExport]);
 
   const close = () => {
     setPassword("");
