@@ -1,19 +1,12 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { createAppClient } from "./state/client";
 import "./styles/tokens.css";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // Chain data is explicitly stamped; no surprise background refetch.
-      refetchOnWindowFocus: false,
-      retry: 1,
-    },
-  },
-});
+const queryClient = createAppClient();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

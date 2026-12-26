@@ -77,7 +77,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On mainnet, when a server replaces a block your wallet already holds, below its latest blocks, it must now prove the height of the new block too.
 - Copying a private value no longer falls back to the ordinary clipboard once the app has locked.
 - A start that fails prints the kind of error to the terminal, never a path or a message from the vault.
-
+- When the connection drops between the preview and the confirmation, the Broadcast page says at once that the transaction could not be sent. It used to stay on "Broadcasting…", then send the transaction on its own when the network came back, even if you had left the page. In the same way, setting a lock, renaming or removing a wallet and choosing a server no longer wait for the network.
+- Offline, a wallet you had not opened yet shows what Gerfaut holds of it, where it used to stay on "Loading wallet…".
+- "Hide amounts" stays on when you unlock Gerfaut offline. The first unlock after a start could show the amounts until the next one.
+- Pressing Enter twice on the name of a new wallet adds it once. The next "Add a wallet" used to open on "already watched".
+- Closing "Export a backup" while it is being created drops that backup for good. Opened again quickly, the window could offer it, sealed with the previous password.
 ## [0.1.1] - 2026-12-06
 
 ### Added

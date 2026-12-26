@@ -21,6 +21,7 @@ import type {
   WatchLimitsChoice,
 } from "./lib/ipc";
 import { openLink } from "./lib/links";
+import { createAppClient } from "./state/client";
 import { useBackendSave } from "./state/backendSave";
 import { useLock } from "./state/lock";
 import { useUi } from "./state/store";
@@ -4825,6 +4826,33 @@ describe("the app lock", () => {
     await screen.findByRole("navigation", { name: "Navigation" });
     expect(screen.queryByText(/0\.00150000/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/•••••/).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the amounts hidden when the unlock happens offline", async () => {
+    let unlocked = false;
+    const shut: Settings = { ...LOCKED, app_prefs: { "onboarding.seen": "1" } };
+    walletIpc({
+      get_settings: () =>
+        unlocked ? { ...shut, preferences: { ...PREFERENCES, masked: true } } : shut,
+      app_lock: () => LOCKED.app_lock,
+      verify_app_lock: () => {
+        unlocked = true;
+        return { unlocked: true, failures: 0, retry_after_secs: 0 };
+      },
+    });
+    renderApp(createAppClient());
+    const user = userEvent.setup();
+    try {
+      const pin = await screen.findByLabelText("PIN");
+      act(() => onlineManager.setOnline(false));
+      await user.type(pin, "1234");
+      await user.click(screen.getByRole("button", { name: /unlock/i }));
+      await screen.findByRole("navigation", { name: "Navigation" });
+      expect((await screen.findAllByText(/•••••/)).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/0\.00150000/)).not.toBeInTheDocument();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
   });
 
   it("says a wrong PIN plainly and stays", async () => {
