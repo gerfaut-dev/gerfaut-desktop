@@ -103,8 +103,8 @@ def main() -> None:
     if not any(icon.endswith(".icns") for icon in icons):
         fail("no .icns in bundle.icon")
     version = config.get("version", "")
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        fail(f"version {version!r} is not a plain x.y.z version")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?", version):
+        fail(f"version {version!r} is neither x.y.z nor x.y.z-rc.n")
     category = bundle.get("category")
     if category not in CATEGORIES:
         fail(f"category {category!r} is not in the table")
