@@ -598,8 +598,10 @@ const diagnosticContext = object<ipc.DiagnosticContext>("DiagnosticContext")({
 const diagnostic = object<ipc.Diagnostic>("Diagnostic")({ text: str });
 const updateStatus = object<ipc.UpdateStatus>("UpdateStatus")({
   automatic: bool,
+  candidates: bool,
   announce: nullable(str),
   available: nullable(str),
+  is_candidate: bool,
   tor_unavailable: bool,
 });
 

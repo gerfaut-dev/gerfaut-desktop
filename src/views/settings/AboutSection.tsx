@@ -15,7 +15,7 @@ import { Pill } from "../../components/StatusPill";
 import { isKind } from "../../lib/ipc";
 import { useCheckUpdate } from "../../state/queries";
 import { useUi } from "../../state/store";
-import { RELEASES_URL, useUpdate } from "../../state/update";
+import { CANDIDATE, CANDIDATE_URL, RELEASES_URL, useUpdate } from "../../state/update";
 import { DiagnosticsDialog } from "./DiagnosticsDialog";
 import { SectionCard, SettingRow, Toggle } from "./primitives";
 
@@ -42,8 +42,9 @@ export const PRIVACY_URL = "https://gerfaut-wallet.com/privacy";
     A newer release already known, from the daily check or from an
     earlier press of the button, is offered as soon as the card opens:
     this is where the update notice sends people. Which release that is
-    comes from the core. The download button opens the download page
-    this app names itself, never an address the network answered.
+    comes from the core. The download button opens an address this app
+    names itself, never one the network answered: the download page, or
+    for a release candidate the address that leads to it.
 
     The check takes the route the syncs take, so with a backend through
     Tor (an onion, or Automatic through Tor) it goes through Tor. When Tor cannot be had nothing is sent, and one
@@ -55,6 +56,9 @@ export function AboutSection() {
   const available = useUpdate((state) => state.status?.available ?? null);
   // Null until the core has said: no switch is drawn on a guess.
   const auto = useUpdate((state) => state.status?.automatic ?? null);
+  const candidates = useUpdate((state) => state.status?.candidates ?? null);
+  const isCandidate = useUpdate((state) => state.status?.is_candidate ?? false);
+  const downloadUrl = isCandidate ? CANDIDATE_URL : RELEASES_URL;
   const arriving = useUpdate((state) => state.arriving);
   const heading = useRef<HTMLHeadingElement>(null);
   const torUnavailable = useUpdate((state) => state.status?.tor_unavailable ?? false);
@@ -124,31 +128,47 @@ export function AboutSection() {
       </SectionCard>
 
       <SectionCard icon={<RefreshCw size={20} strokeWidth={1.5} />} title="Updates">
-        <SettingRow
-          title="Check for updates automatically"
-          hint="Asks gerfaut-wallet.com for the latest version at most once a day while Gerfaut is unlocked, through Tor when a backend goes through it, and downloads nothing."
-        >
-          {auto === null ? (
-            // The switch's room, kept so the row does not move when
-            // the core answers.
-            <span aria-hidden className="block h-6 w-11" />
-          ) : (
-            <Toggle
-              checked={auto}
-              onChange={(on) => useUpdate.getState().setAuto(on)}
-              label="Check for updates automatically"
-            />
-          )}
-        </SettingRow>
+        <div className="flex flex-col gap-4">
+          <SettingRow
+            title="Check for updates automatically"
+            hint="Asks gerfaut-wallet.com for the latest version at most once a day while Gerfaut is unlocked, through Tor when a backend goes through it, and downloads nothing."
+          >
+            {auto === null ? (
+              // The switch's room, kept so the row does not move when
+              // the core answers.
+              <span aria-hidden className="block h-6 w-11" />
+            ) : (
+              <Toggle
+                checked={auto}
+                onChange={(on) => useUpdate.getState().setAuto(on)}
+                label="Check for updates automatically"
+              />
+            )}
+          </SettingRow>
+          <SettingRow
+            title="Include release candidates"
+            hint="Also offers test versions, published before a release. They can have bugs."
+          >
+            {candidates === null ? (
+              <span aria-hidden className="block h-6 w-11" />
+            ) : (
+              <Toggle
+                checked={candidates}
+                onChange={(on) => useUpdate.getState().setCandidates(on)}
+                label="Include release candidates"
+              />
+            )}
+          </SettingRow>
+        </div>
         {torUnavailable && (
           <p role="status" className="mt-1.5 font-ui text-xs text-muted">
             Tor is not available, so the check was not sent.
           </p>
         )}
-        <OpenFailure url={failedOf(RELEASES_URL)} className="mt-4" />
+        <OpenFailure url={failedOf(downloadUrl)} className="mt-4" />
         <CardFoot className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {available && (
-            <Button variant="primary" onClick={() => void link.open(RELEASES_URL)}>
+            <Button variant="primary" onClick={() => void link.open(downloadUrl)}>
               Get {available}
             </Button>
           )}
@@ -180,7 +200,7 @@ export function AboutSection() {
           </Button>
           <span role="status" className="font-ui text-xs text-muted">
             {available
-              ? `Gerfaut ${available} is available.`
+              ? `Gerfaut ${available} is available.${isCandidate ? ` ${CANDIDATE}` : ""}`
               : result === "failed"
                 ? "Could not check for updates."
                 : result === "current"

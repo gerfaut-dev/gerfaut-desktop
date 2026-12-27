@@ -2,7 +2,7 @@ import { CircleArrowUp } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useSwap } from "../lib/motion";
 import { useUi } from "../state/store";
-import { useUpdate } from "../state/update";
+import { CANDIDATE, useUpdate } from "../state/update";
 import { APP_VERSION } from "../views/settings/AboutSection";
 import { Button } from "./Button";
 
@@ -26,6 +26,7 @@ import { Button } from "./Button";
  *  same thing with the download beside it. */
 export function UpdateNotice() {
   const version = useUpdate((state) => state.status?.announce ?? null);
+  const candidate = useUpdate((state) => state.status?.is_candidate ?? false);
   const onAbout = useUi((state) => state.view === "settings" && state.settingsSection === "about");
   const ref = useRef<HTMLElement>(null);
   const shown = version !== null && !onAbout;
@@ -69,7 +70,7 @@ export function UpdateNotice() {
             Gerfaut <span className="tabular">{version}</span> is available
           </p>
           <p className="font-ui text-xs text-muted">
-            You are running <span className="tabular">{APP_VERSION}</span>.
+            {candidate && `${CANDIDATE} `}You are running <span className="tabular">{APP_VERSION}</span>.
           </p>
         </div>
       </div>

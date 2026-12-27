@@ -3,13 +3,14 @@
 // The core decides all of it and keeps it in the vault: when the app
 // asks on its own (at most once a day, never within a day of the
 // first session, and a day Tor is needed and not running does not
-// count), which release is worth announcing (never a pre-release) and
-// which one the user closed. This store holds what the core said last,
+// count), which release is worth announcing (a release candidate only
+// to who asked for them) and which one the user closed. This store holds what the core said last,
 // and tells it when the window is unlocked and when the user answers.
 //
 // The check asks the site (gerfaut-wallet.com/releases/desktop.json) for
-// the latest release and nothing else: no identifier goes with it, but
-// the site sees the address it comes from. It takes the route the syncs
+// the latest release and nothing else: no identifier goes with it, nor
+// whether release candidates are wanted, but the site sees the address
+// it comes from. It takes the route the syncs
 // take: with a backend through Tor the core sends it through Tor, and when
 // Tor cannot be had it
 // sends nothing and says so. The check of a session never starts the
@@ -17,8 +18,8 @@
 // a sync or Live brought up, or waits for the next hour. The button in
 // Settings › About goes the same way, and may start Tor.
 //
-// No address the network answers is ever opened: the only page this
-// app opens is `RELEASES_URL`, written here. Behind the lock nothing
+// No address the network answers is ever opened: a version is
+// downloaded from `RELEASES_URL` or `CANDIDATE_URL`, written here. Behind the lock nothing
 // here runs, and the commands refuse.
 
 import { useEffect } from "react";
@@ -26,9 +27,16 @@ import { create } from "zustand";
 import { ipc, type UpdateStatus } from "../lib/ipc";
 import { useLock } from "./lock";
 
-/** Where a release is downloaded from: the download page of the site.
-    The one address the update notice and the About card ever open. */
+/** Where a release is downloaded from: the download page of the site. */
 export const RELEASES_URL = "https://gerfaut-wallet.com/download";
+
+/** Where a release candidate is downloaded from, since the download page
+    only has releases: the site sends it on to the candidate being
+    tested. An installed app keeps this address. */
+export const CANDIDATE_URL = "https://gerfaut-wallet.com/candidate/desktop";
+
+/** What is said beside a version that is a release candidate. */
+export const CANDIDATE = "Release candidate, for testing.";
 
 /** How often an open window tells the core it is still open, so that
     a day gone by brings the next check. */
@@ -52,6 +60,9 @@ interface UpdateState {
   /** Takes what the button's check answered. */
   record: (status: UpdateStatus) => void;
   setAuto: (auto: boolean) => void;
+  /** Offers release candidates too, or releases only. The site is asked
+      nothing: the core answers from its last check. */
+  setCandidates: (candidates: boolean) => void;
   /** Closes the notice on the release it announces. */
   dismiss: () => void;
   setArriving: (arriving: boolean) => void;
@@ -95,6 +106,16 @@ export const useUpdate = create<UpdateState>((set, get) => ({
       .setUpdateAutomatic(auto)
       .then(() => (auto ? get().session() : get().load()))
       .catch(() => get().load());
+  },
+
+  setCandidates: (candidates) => {
+    const { status } = get();
+    if (status) set({ status: { ...status, candidates } });
+    // Kept or not, what the core says next is what to offer.
+    void ipc
+      .setUpdateCandidates(candidates)
+      .catch(() => {})
+      .then(() => get().load());
   },
 
   dismiss: () => {
