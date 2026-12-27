@@ -8,6 +8,9 @@ import { afterRouteChange, keys, useInvalidateWallet } from "./queries";
 
 export function useExportBackup() {
   return useMutation({
+    // The mutation holds the password and the backup it seals: nothing of
+    // it stays in the cache once the window lets go of it.
+    gcTime: 0,
     mutationFn: (args: { options: BackupOptions; password: string }) =>
       ipc.exportBackup(args.options, args.password),
   });

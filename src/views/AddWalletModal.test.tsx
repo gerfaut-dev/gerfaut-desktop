@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { excursionSince } from "../lib/excursion";
@@ -86,6 +86,41 @@ async function confirmStep(parsed: ParsedInput) {
 describe("AddWalletModal", () => {
   beforeEach(() => {
     useUi.setState({ addWalletOpen: false });
+  });
+
+  it("adds the wallet once when Enter is pressed twice", async () => {
+    const user = await confirmStep(PARSED_TPUB);
+    let added = 0;
+    let answer: (meta: unknown) => void = () => {};
+    mockIPC((cmd) => {
+      if (cmd !== "add_wallet") return undefined;
+      added += 1;
+      return added === 1
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.reject({ kind: "duplicate_wallet", message: "already watched" });
+    });
+    await user.type(screen.getByLabelText("Name"), "Cold{Enter}{Enter}");
+    await act(async () => answer({ id: "w-1" }));
+    await waitFor(() => expect(useUi.getState().addWalletOpen).toBe(false));
+    expect(added).toBe(1);
+
+    act(() => useUi.setState({ addWalletOpen: true }));
+    await screen.findByLabelText(/descriptor, extended public key/i);
+    expect(screen.queryByText(/already watched/i)).not.toBeInTheDocument();
+  });
+
+  it("can be asked again with Enter after a refusal", async () => {
+    const user = await confirmStep(PARSED_TPUB);
+    let added = 0;
+    mockIPC((cmd) => {
+      if (cmd !== "add_wallet") return undefined;
+      added += 1;
+      return Promise.reject({ kind: "vault", message: "disk full" });
+    });
+    await user.type(screen.getByLabelText("Name"), "Cold{Enter}");
+    await screen.findByText(/disk full/i);
+    await user.type(screen.getByLabelText("Name"), "{Enter}");
+    await waitFor(() => expect(added).toBe(2));
   });
 
   /** The line under the button and the picker's filter name the same

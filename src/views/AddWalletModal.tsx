@@ -253,12 +253,18 @@ export function AddWalletModal({ activeNetwork }: { activeNetwork: Network }) {
     await parse(text);
   };
 
+  /** The wallet handed to the core. Enter in the name field goes past
+      the busy button, and lands on the dialog while it fades out. */
+  const submitted = useRef<ParsedInput | null>(null);
   const submit = async () => {
     if (!parsed || parsing || name.trim().length === 0) return;
+    if (addWallet.isPending || submitted.current === parsed) return;
+    submitted.current = parsed;
     let meta;
     try {
       meta = await addWallet.mutateAsync({ name, parsed, network });
     } catch (err) {
+      submitted.current = null;
       setError(sentence(materialRefusal(err)));
       return;
     }
