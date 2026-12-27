@@ -76,6 +76,9 @@ target_build() {
 
     canonical_deb "$bundle/deb/Gerfaut_${version}_amd64.deb" "$OUT/Gerfaut_${version}_amd64.deb"
     canonical_rpm "$bundle/rpm/Gerfaut-${version}-1.x86_64.rpm" "$OUT/Gerfaut-${version}-1.x86_64.rpm"
+    if [[ "$version" == *-rc.* ]]; then
+        check_candidate_numbers "$version" "$OUT/Gerfaut_${version}_amd64.deb" "$OUT/Gerfaut-${version}-1.x86_64.rpm"
+    fi
     rewrite_appimage "$bundle/appimage/Gerfaut_${version}_amd64.AppImage"
     canonical_appimage "$bundle/appimage/Gerfaut_${version}_amd64.AppImage" "$OUT/Gerfaut_${version}_amd64.AppImage"
 }
@@ -153,6 +156,16 @@ bundle_candidate_rpm() {
     (cd "$APP" && npm run tauri -- bundle --ci --bundles rpm --config \
         "{\"version\":\"$base\",\"bundle\":{\"linux\":{\"rpm\":{\"release\":\"$candidate\"}}}}")
     mv "$bundle/rpm/Gerfaut-$base-$candidate.x86_64.rpm" "$bundle/rpm/Gerfaut-$version-1.x86_64.rpm"
+}
+
+# The numbers dpkg and rpm will read. A wrong one shows only once the
+# release is out, when whoever tested the candidate cannot install it.
+check_candidate_numbers() {
+    local base="${1%%-rc.*}" number="${1##*-rc.}" deb rpm
+    deb="$(dpkg-deb --field "$2" Version)"
+    [ "$deb" = "$base~rc.$number" ] || die "the .deb carries $deb, which does not come before $base"
+    rpm="$(rpm -qp --queryformat '%{VERSION}-%{RELEASE}' "$3")"
+    [ "$rpm" = "$base-0.rc.$number" ] || die "the .rpm carries $rpm, which does not come before $base-1"
 }
 
 canonical_rpm() {
