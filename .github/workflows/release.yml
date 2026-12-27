@@ -121,7 +121,7 @@ jobs:
               || { echo "::error::$target was built against a core other than the pinned one"; exit 1; }
             cat "$build/SHA256SUMS" >> sums
           done
-          version="$(sed -n 's/^[0-9a-f]\{64\}  Gerfaut_\([0-9]*\.[0-9]*\.[0-9]*\)_x64-setup\.exe$/\1/p' sums)"
+          version="$(sed -n 's/^[0-9a-f]\{64\}  Gerfaut_\([0-9]*\.[0-9]*\.[0-9]*\(-rc\.[0-9]*\)\{0,1\}\)_x64-setup\.exe$/\1/p' sums)"
           [ -n "$version" ] || { echo "::error::no installer named after a version"; exit 1; }
           expected="$(printf '%s\n' "Gerfaut-$version-1.x86_64.rpm" "Gerfaut_${version}_amd64.AppImage" \
             "Gerfaut_${version}_amd64.deb" "Gerfaut_${version}_universal.zip" "Gerfaut_${version}_x64-setup.exe")"
@@ -189,10 +189,17 @@ jobs:
       # touched, `gh release create` fails on it. Every 0.x release is a
       # beta and says so in its title; GitHub's pre-release box stays
       # unticked, since it would hide the release from /releases/latest,
-      # which the site and the apps' update check read.
+      # which the site reads. A tag ending in -rc.N is a release
+      # candidate: it has the box ticked, for that very reason, and says
+      # what it is in its title and at the top of its notes.
       - name: Draft the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE: |
+            This is a release candidate: a test version, published before the
+            release. It can have bugs. The current release is on the
+            [download page](https://gerfaut-wallet.com/download).
+
           NOTES: |
             ### Downloads
 
@@ -228,11 +235,18 @@ jobs:
             Step by step: [Verify a download](https://gerfaut-wallet.com/docs/getting-started/verify-your-download).
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release tag: $GITHUB_REF_NAME"; exit 1; }
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]] || { echo "::error::not a release tag: $GITHUB_REF_NAME"; exit 1; }
           version="${GITHUB_REF_NAME#v}"
           notes="${NOTES//@VERSION@/$version}"
           title="Gerfaut $version"
-          [ "${version%%.*}" != 0 ] || title="$title (beta)"
+          box=()
+          if [[ "$version" == *-rc.* ]]; then
+            title="$title (release candidate)"
+            notes="$CANDIDATE"$'\n'"$notes"
+            box=(--prerelease)
+          elif [ "${version%%.*}" = 0 ]; then
+            title="$title (beta)"
+          fi
           mapfile -t files < <(find release -type f | LC_ALL=C sort)
           if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
             # A file left there would be published with the others.
@@ -243,7 +257,7 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
           else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag \
+              --draft --verify-tag "${box[@]}" \
               --title "$title" \
               --notes "$notes" \
               "${files[@]}"
