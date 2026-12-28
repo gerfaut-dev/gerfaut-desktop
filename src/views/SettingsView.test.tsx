@@ -2184,6 +2184,44 @@ describe("turning the app lock on", () => {
       ]),
     );
   });
+
+  /** The section stays on screen after the dialog: what was typed in it
+      must not stay in the mutations it ran. */
+  it("keeps no PIN once the dialog is closed", async () => {
+    mockSettingsIpc({
+      set_app_lock: () => undefined,
+      clear_app_lock: () => {
+        throw { kind: "wrong_key", message: "wrong PIN" };
+      },
+    });
+    const client = new QueryClient();
+    const section = (lock: Settings["app_lock"]) => (
+      <QueryClientProvider client={client}>
+        <SettingsView settings={{ ...SETTINGS, app_lock: lock }} wallets={[WALLET]} />
+      </QueryClientProvider>
+    );
+    const held = () =>
+      JSON.stringify(client.getMutationCache().getAll().map((mutation) => mutation.state));
+    act(() => useUi.getState().openSettings("security"));
+    const { rerender } = render(section(null));
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("switch", { name: "App lock" }));
+    let dialog = await screen.findByRole("dialog", { name: "Turn on the app lock" });
+    await user.type(within(dialog).getByLabelText("New PIN"), "246813");
+    await user.type(within(dialog).getByLabelText("Confirm"), "246813{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(held()).not.toContain("246813"));
+
+    rerender(section({ kind: "pin", biometric: false }));
+    await user.click(screen.getByRole("switch", { name: "App lock" }));
+    dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/PIN/), "975310{Enter}");
+    await within(dialog).findByRole("alert");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(held()).not.toContain("975310"));
+  });
 });
 
 describe("the delay before the lock comes back", () => {

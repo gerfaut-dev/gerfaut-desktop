@@ -769,6 +769,9 @@ export function useSetBackendTrusting() {
 export function useSetAppLock() {
   const client = useQueryClient();
   return useMutation({
+    // The mutation holds the secret: nothing of it stays in the cache
+    // once the dialog lets go of it.
+    gcTime: 0,
     mutationFn: (args: { kind: LockKind; secret: string; current?: string }) =>
       ipc.setAppLock(args.kind, args.secret, args.current),
     onSuccess: () => void client.invalidateQueries({ queryKey: keys.settings }),
@@ -778,6 +781,8 @@ export function useSetAppLock() {
 export function useClearAppLock() {
   const client = useQueryClient();
   return useMutation({
+    // Holds the secret too: see useSetAppLock.
+    gcTime: 0,
     mutationFn: (current: string) => ipc.clearAppLock(current),
     onSuccess: () => void client.invalidateQueries({ queryKey: keys.settings }),
   });

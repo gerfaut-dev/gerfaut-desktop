@@ -74,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - "Hide amounts" stays on when you unlock Gerfaut offline. The first unlock after a start could show the amounts until Gerfaut was closed.
 - Pressing Enter twice on the name of a new wallet adds it once. The next "Add a wallet" used to open on "already watched".
 - Closing "Export a backup" while it is being created drops that backup for good. Opened again quickly, the window could offer it, sealed with the previous password.
+- Gerfaut forgets the password of a backup when you close "Restore a backup", and the PIN or password of the app lock when you close its dialog. They used to stay in memory for a few minutes, or until you left the page.
 
 ### Security
 

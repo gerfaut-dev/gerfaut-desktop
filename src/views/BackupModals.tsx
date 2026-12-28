@@ -531,6 +531,8 @@ export function BackupRestoreModal({
   const syncAll = useSyncAll();
   const previewBackup = usePreviewBackup();
   const importBackup = useImportBackup(activeNetwork);
+  const forgetPreview = previewBackup.reset;
+  const forgetImport = importBackup.reset;
   const [source, setSource] = useState<string | null>(null);
   const [from, setFrom] = useState<BackupSource | null>(null);
   const [password, setPassword] = useState("");
@@ -556,8 +558,10 @@ export function BackupRestoreModal({
       setPreview(null);
       setChosen(new Set());
       setApplySettings(false);
+      forgetPreview();
+      forgetImport();
     }
-  }, [isOpen]);
+  }, [isOpen, forgetPreview, forgetImport]);
 
   // The caret follows the backup that just landed. The scanner returns
   // focus to the button that opened it, which is a step already taken;

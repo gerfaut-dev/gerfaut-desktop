@@ -696,6 +696,36 @@ describe("restoring a backup", () => {
     expect(useUi.getState().toast).toBe("The backup was not restored");
   });
 
+  it("keeps the password nowhere once closed", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "pick_backup_file") return PICKED;
+      if (cmd === "preview_backup") return PREVIEW;
+      if (cmd === "import_backup") throw { kind: "vault", message: "disk full" };
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    const client = new QueryClient();
+    const modal = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <BackupRestoreModal open={open} onClose={() => {}} activeNetwork="signet" />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(modal(true));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /open a file/i }));
+    await screen.findByText(/Backup read from/);
+    await user.type(screen.getByLabelText("Password"), "old password");
+    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await screen.findByText("Cold storage");
+    await user.click(screen.getByRole("button", { name: /^restore/i }));
+    await screen.findByText(/disk full/i);
+
+    rerender(modal(false));
+    await waitFor(() => {
+      const held = client.getMutationCache().getAll().map((mutation) => mutation.state);
+      expect(JSON.stringify(held)).not.toMatch(/old password|R0ZCQUNLVVA=/);
+    });
+  });
+
   it("forgets a backup opened once the window was closed", async () => {
     let list: (found: BackupPreview) => void = () => {};
     mockIPC((cmd) => {
