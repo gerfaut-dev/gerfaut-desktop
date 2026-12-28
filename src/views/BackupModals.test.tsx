@@ -12,6 +12,7 @@ import type {
   WalletMeta,
 } from "../lib/ipc";
 import { useUi } from "../state/store";
+import { fakeCamera, manualAnimationFrames } from "../test/camera";
 import { coreCase } from "../test/core";
 import { renderWithQuery } from "../test/render";
 import { BackupExportModal, BackupRestoreModal } from "./BackupModals";
@@ -32,61 +33,6 @@ vi.mock("jsqr", () => ({
     return data === null ? null : { data };
   },
 }));
-
-/** A camera that answers, and a hand on requestAnimationFrame so the
-    decode loop runs one step per call, past its 120 ms throttle. */
-function fakeCamera() {
-  const track = { stop: vi.fn() };
-  Object.defineProperty(navigator, "mediaDevices", {
-    configurable: true,
-    value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }) },
-  });
-  Object.defineProperty(HTMLMediaElement.prototype, "play", {
-    configurable: true,
-    value: vi.fn().mockResolvedValue(undefined),
-  });
-  Object.defineProperty(HTMLMediaElement.prototype, "readyState", {
-    configurable: true,
-    get: () => 4,
-  });
-  Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
-    configurable: true,
-    get: () => 320,
-  });
-  Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", {
-    configurable: true,
-    get: () => 240,
-  });
-  HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
-    drawImage: vi.fn(),
-    getImageData: vi
-      .fn()
-      .mockReturnValue({ data: new Uint8ClampedArray(4), width: 1, height: 1 }),
-  }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
-
-  const queue: FrameRequestCallback[] = [];
-  let now = 0;
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    queue.push(callback);
-    return queue.length;
-  });
-  vi.stubGlobal("cancelAnimationFrame", vi.fn());
-  const tick = async () => {
-    if (queue.length === 0) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
-    const callback = queue.shift();
-    now += 200;
-    await act(async () => {
-      callback?.(now);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-  };
-  return { tick, track };
-}
 
 const WALLETS: WalletMeta[] = [
   {
@@ -1423,7 +1369,8 @@ describe("restoring a backup", () => {
       };
     });
     cameraFrames.push("ur:bytes/1-2/aaaa", "ur:bytes/2-2/bbbb");
-    const { tick, track } = fakeCamera();
+    const track = fakeCamera();
+    const tick = manualAnimationFrames();
 
     renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
@@ -1467,7 +1414,8 @@ describe("restoring a backup", () => {
       });
     });
     cameraFrames.push("ur:crypto-output/1-1/private");
-    const { tick } = fakeCamera();
+    fakeCamera();
+    const tick = manualAnimationFrames();
 
     renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();

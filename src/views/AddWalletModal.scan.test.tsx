@@ -5,6 +5,7 @@ import { encode } from "uqr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ParsedInput, QrProgress, RecognizedKind } from "../lib/ipc";
 import { useUi } from "../state/store";
+import { fakeCamera } from "../test/camera";
 import { renderWithQuery } from "../test/render";
 import { AddWalletModal } from "./AddWalletModal";
 
@@ -48,33 +49,8 @@ function cameraFrame(text: string): Uint8ClampedArray {
 
 /** The camera, showing `text` as a QR code on every frame. */
 function pointCameraAt(text: string) {
-  const pixels = cameraFrame(text);
-  Object.defineProperty(navigator, "mediaDevices", {
-    configurable: true,
-    value: {
-      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }),
-    },
-  });
-  Object.defineProperty(HTMLMediaElement.prototype, "play", {
-    configurable: true,
-    value: vi.fn().mockResolvedValue(undefined),
-  });
-  Object.defineProperty(HTMLMediaElement.prototype, "readyState", {
-    configurable: true,
-    get: () => 4,
-  });
-  Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
-    configurable: true,
-    get: () => WIDTH,
-  });
-  Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", {
-    configurable: true,
-    get: () => HEIGHT,
-  });
-  HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
-    drawImage: vi.fn(),
-    getImageData: vi.fn(() => ({ data: pixels, width: WIDTH, height: HEIGHT })),
-  }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  const size = { width: WIDTH, height: HEIGHT };
+  fakeCamera({ data: cameraFrame(text), ...size }, size);
   // Frames 200 ms apart, past the scanner's decode throttle.
   let now = 0;
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
