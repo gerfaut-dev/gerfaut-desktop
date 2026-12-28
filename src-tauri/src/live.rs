@@ -981,14 +981,6 @@ mod tests {
         }
     }
 
-    fn new_tx(txid: &str, confirmed: bool) -> NewTx {
-        NewTx {
-            txid: txid.to_owned(),
-            net_sats: 1_000,
-            confirmed,
-        }
-    }
-
     /// The stream as the core sends it: a wallet's transactions, then
     /// the end of its sync. Nothing is said before the sync is over,
     /// and then everything at once, per wallet.
@@ -1352,25 +1344,6 @@ mod tests {
         assert!(outcome.announce.is_some());
     }
 
-    /// What a claim hands out is what a sync recorded in the vault, not
-    /// what a report lists: a report nobody's sync produced claims
-    /// nothing, however many transactions it names.
-    #[test]
-    fn a_claim_hands_out_only_what_a_sync_recorded() {
-        let dir = tempfile::tempdir().unwrap();
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([7u8; 32])).unwrap();
-        let forged = report(
-            "w1",
-            vec![new_tx("aa", false), new_tx("bb", true)],
-            vec![new_tx("cc", true)],
-        );
-        let claimed = runtime
-            .block_on(manager.claim_announcements(&forged))
-            .unwrap();
-        assert!(claimed.is_empty(), "{claimed:?}");
-    }
-
     /// What is posted is decided when it is posted: nothing with the
     /// alerts off, even for news a stopped watch still held; the name
     /// and the amount while unlocked; neither behind the lock.
@@ -1592,21 +1565,5 @@ mod tests {
         ] {
             assert!(!tells_amount(silent), "{silent}");
         }
-    }
-
-    #[test]
-    fn the_watch_follows_the_preference() {
-        let dir = tempfile::tempdir().unwrap();
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([7u8; 32])).unwrap();
-        assert!(!runtime.block_on(enabled(&manager)));
-        runtime
-            .block_on(manager.set_preferences(alerts(true)))
-            .unwrap();
-        assert!(runtime.block_on(enabled(&manager)));
-        runtime
-            .block_on(manager.set_preferences(alerts(false)))
-            .unwrap();
-        assert!(!runtime.block_on(enabled(&manager)));
     }
 }

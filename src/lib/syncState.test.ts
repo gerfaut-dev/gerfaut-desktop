@@ -9,6 +9,7 @@ import {
   syncStep,
   walletSyncOf,
 } from "./syncState";
+import { FALSE_PROOF } from "./ipc";
 import type { SyncStamp } from "./ipc";
 import type { SyncPhase, SyncSlice, SyncStep } from "./syncState";
 
@@ -82,7 +83,7 @@ describe("the sync state of a wallet", () => {
       ticket: 1,
       state: { state: "failed", message: "the server sent a false proof", kind: "false_proof", at: 1 },
     });
-    expect(failureOf(walletSyncOf(told, "a"))).not.toBe("the server sent a false proof");
+    expect(failureOf(walletSyncOf(told, "a"))).toBe(FALSE_PROOF);
   });
 
   it("takes the core's list only where nothing newer was said", () => {

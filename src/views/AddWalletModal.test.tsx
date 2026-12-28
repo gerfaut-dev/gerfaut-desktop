@@ -338,7 +338,7 @@ describe("AddWalletModal", () => {
 
     await user.type(screen.getByLabelText(/name/i), "Donations");
     await user.click(screen.getByRole("button", { name: "Add wallet" }));
-    await vi.waitFor(() => expect(added).toHaveLength(1));
+    await waitFor(() => expect(added).toHaveLength(1));
     expect(added[0]).toMatchObject({ network: "mainnet" });
   });
 
@@ -379,7 +379,7 @@ describe("AddWalletModal", () => {
     await user.type(await screen.findByLabelText(/name/i), "Cold storage");
     await user.click(screen.getByRole("button", { name: "Add wallet" }));
 
-    await vi.waitFor(() => expect(useUi.getState().addWalletOpen).toBe(false));
+    await waitFor(() => expect(useUi.getState().addWalletOpen).toBe(false));
     expect(useUi.getState().toast).toBe("Wallet added on Testnet 4");
     expect(calls.filter((cmd) => cmd === "add_wallet")).toHaveLength(1);
   });
@@ -406,13 +406,13 @@ describe("AddWalletModal", () => {
     await user.click(screen.getByRole("combobox", { name: "Network" }));
     const list = await screen.findByRole("listbox", { name: "Network" });
     await user.click(within(list).getByRole("option", { name: /^Regtest/ }));
-    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    await waitFor(() => expect(asked).toHaveLength(2));
     expect(screen.getByText(/carries no receive or change path/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     await user.type(screen.getByLabelText(/descriptor, extended public key/i), " ");
     await user.click(screen.getByRole("button", { name: /continue/i }));
-    await vi.waitFor(() => expect(asked).toHaveLength(3));
+    await waitFor(() => expect(asked).toHaveLength(3));
     await screen.findByText(/recognized as/i);
     expect(screen.queryByText(/carries no receive or change path/i)).not.toBeInTheDocument();
   });

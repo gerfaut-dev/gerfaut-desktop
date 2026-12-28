@@ -14,8 +14,9 @@
 //! were alone, and the vault, which opens in one place at a time, says
 //! the rest.
 
+use std::fs::{File, OpenOptions};
 use std::io::ErrorKind;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 
@@ -29,8 +30,8 @@ pub(crate) enum Claim {
     First(Listener),
     /// A Gerfaut is running and was told to come forward.
     Second,
-    /// No private place for the socket, or it could not be made: this
-    /// launch goes on alone.
+    /// No private place for the socket, or it could not be made or
+    /// locked: this launch goes on alone.
     Unavailable,
 }
 
@@ -88,7 +89,16 @@ fn socket_path(dir: &Path, identifier: &str) -> Option<PathBuf> {
 /// launches at once cannot both take a free name, where knocking first
 /// let the second clear the socket the first had just made and listen
 /// in its place.
+///
+/// They also take turns here, on a lock beside the socket: a socket
+/// exists a moment before it listens, and one knocked on right then
+/// looks like one left behind. The lock lasts as long as this function,
+/// or less if the launch crashes. Its file stays, as removing it would
+/// let two launches lock two files.
 fn claim_at(path: PathBuf) -> Claim {
+    let Ok(_turn) = take_turn(&path.with_extension("lock")) else {
+        return Claim::Unavailable;
+    };
     match UnixListener::bind(&path) {
         Ok(listener) => return Claim::First(Listener { listener, path }),
         Err(error) if error.kind() == ErrorKind::AddrInUse => {}
@@ -107,6 +117,19 @@ fn claim_at(path: PathBuf) -> Claim {
         }
         Err(_) => Claim::Unavailable,
     }
+}
+
+/// Waits for the lock on this file, held until the file is dropped. Only
+/// the user may open it: whoever can open a file can lock it.
+fn take_turn(path: &Path) -> std::io::Result<File> {
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)?;
+    file.lock()?;
+    Ok(file)
 }
 
 /// The app is closing: the next launch finds no socket and goes first.
@@ -169,25 +192,30 @@ mod tests {
     }
 
     /// Two launches at once: one takes the name, the other knocks on
-    /// it, never both listening.
+    /// it, never both listening. The same over a socket left behind.
     #[test]
     fn two_launches_at_once_make_one_first() {
-        let private = dir(0o700);
-        let path = socket_path(private.path(), "gerfaut").unwrap();
-        let claims: Vec<Claim> = (0..8)
-            .map(|_| {
-                let path = path.clone();
-                std::thread::spawn(move || claim_at(path))
-            })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|launch| launch.join().unwrap())
-            .collect();
-        let first = claims
-            .iter()
-            .filter(|claim| matches!(claim, Claim::First(_)))
-            .count();
-        assert_eq!(first, 1, "{claims:?}");
+        for left_behind in [false, true] {
+            let private = dir(0o700);
+            let path = socket_path(private.path(), "gerfaut").unwrap();
+            if left_behind {
+                drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
+            }
+            let claims: Vec<Claim> = (0..8)
+                .map(|_| {
+                    let path = path.clone();
+                    std::thread::spawn(move || claim_at(path))
+                })
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|launch| launch.join().unwrap())
+                .collect();
+            let first = claims
+                .iter()
+                .filter(|claim| matches!(claim, Claim::First(_)))
+                .count();
+            assert_eq!(first, 1, "{claims:?}");
+        }
     }
 
     /// A Gerfaut that crashed left its socket behind: the next launch

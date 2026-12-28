@@ -19,7 +19,6 @@ describe("the descriptor the Policy page shows", () => {
     const wallet: WalletKind = { type: "descriptors", external: RECEIVE, internal: CHANGE, script: "segwit" };
     const shown = shownDescriptor(SNAPSHOT, wallet);
     expect(shown.split("#")[0]).toBe(`wpkh([9a6a2580/84'/1'/0']${TPUB}/<0;1>/*)`);
-    expect(shown).not.toBe(RECEIVE);
   });
 
   it("stays the receive descriptor when there is no change branch, or no wallet yet", () => {

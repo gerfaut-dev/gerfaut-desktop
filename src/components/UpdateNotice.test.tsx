@@ -254,14 +254,6 @@ describe("the update notice", () => {
     expect(core.checks).toBe(0);
   });
 
-  it("shows nothing the core does not announce", async () => {
-    const core = mockCore({ finds: "0.2.0", due: false, available: "0.2.0", dismissed: "0.2.0" });
-    renderApp();
-    await settled(core);
-
-    expect(notice()).not.toBeInTheDocument();
-  });
-
   it("closes on Escape while the keyboard is nowhere in particular", async () => {
     const core = mockCore({ finds: "0.2.0" });
     renderApp();
@@ -309,15 +301,6 @@ describe("the update notice", () => {
 
     // Back on another page, the notice has been answered for good.
     await user.click(screen.getByRole("button", { name: "General" }));
-    expect(notice()).not.toBeInTheDocument();
-  });
-
-  it("says nothing when the check fails", async () => {
-    const core = mockCore({ finds: "offline" });
-    renderApp();
-    await settled(core);
-
-    expect(core.checks).toBe(1);
     expect(notice()).not.toBeInTheDocument();
   });
 

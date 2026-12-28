@@ -30,6 +30,10 @@ export default defineConfig(({ mode }) => ({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     globals: true,
+    // A deadline here only ends a test that hangs. At the default five
+    // seconds a busy machine failed tests that had nothing wrong.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     // The stylesheet the window rests on is read by its own test;
     // every other stylesheet stays out of the tests.
     css: { include: [/src\/styles\/tokens\.css/] },

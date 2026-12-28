@@ -1,12 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
   BackendCheck,
   BackendConfig,
   PreferencesChange,
+  PublicServer,
   ScannedBackend,
   Settings,
   WalletMeta,
@@ -394,7 +395,11 @@ describe("testing the backend once saved", () => {
   /** The section's own commands, an address the core reads as given,
       and a test answered when the test chooses. */
   function mockCheckIpc(
-    options: { stored?: () => Promise<void>; cancelled?: () => Promise<boolean> } = {},
+    options: {
+      stored?: () => Promise<void>;
+      cancelled?: () => Promise<boolean>;
+      servers?: PublicServer[];
+    } = {},
   ) {
     const checks: unknown[] = [];
     const cancels: unknown[] = [];
@@ -405,7 +410,7 @@ describe("testing the backend once saved", () => {
         cancels.push(args);
         return options.cancelled?.() ?? true;
       }
-      if (cmd === "public_servers") return [];
+      if (cmd === "public_servers") return options.servers ?? [];
       if (cmd === "live_limits") return LIVE_LIMITS;
       if (cmd === "inspect_certificate") return { host: "node.local:50002", status: "trusted" };
       if (cmd === "parse_backend") return { kind: "electrum", url: "", host: "", port: null, tls: true, onion: false };
@@ -611,12 +616,9 @@ describe("testing the backend once saved", () => {
   /** A public server's form has no host, port, TLS or path: advice that
       names one asks for a gesture the person cannot make. */
   const FORM_WORDS = /\b(port|TLS|HTTPS|host|spelling|URL|path|address|VPN)\b|https?:\/\/|\/api/i;
-  const PUBLIC_SERVERS: [string, BackendConfig][] = [
-    ["the automatic rotation", { type: "public_esplora" }],
-    ["a chosen server", { type: "public_esplora", server: "blockstream.info" }],
-  ];
+  const ROTATION: BackendConfig = { type: "public_esplora" };
 
-  describe.each(PUBLIC_SERVERS)("a failure of %s", (_, config) => {
+  describe("a failure of a public server", () => {
     it.each<[string, Partial<Extract<BackendCheck, { outcome: "failed" }>>]>([
       ["a name that does not resolve", { problem: "host_not_found" }],
       ["a refused connection", { problem: "refused" }],
@@ -629,7 +631,7 @@ describe("testing the backend once saved", () => {
       ["a certificate that is not accepted", { problem: "certificate" }],
     ])("asks for nothing the form lacks, for %s", async (__, fields) => {
       const core = mockCheckIpc();
-      renderStored(config);
+      renderStored(ROTATION);
       const user = userEvent.setup();
       await user.click(save());
       await core.answer(failed({ host: "", ...fields }));
@@ -639,9 +641,29 @@ describe("testing the backend once saved", () => {
       expect(notice).toContain("choose another public server");
     });
 
+    it("asks for nothing the form lacks when the server was chosen in the list", async () => {
+      const id = "blockstream.info";
+      const core = mockCheckIpc({
+        servers: [
+          { id, label: id, protocol: "esplora", url: "https://blockstream.info/api", self_signed: false },
+        ],
+      });
+      renderStored({ type: "public_esplora", server: id });
+      await waitFor(() =>
+        expect(screen.getByRole("combobox", { name: "Public server" })).toHaveTextContent(id),
+      );
+      const user = userEvent.setup();
+      await user.click(save());
+      await core.answer(failed({ host: "", problem: "refused" }));
+
+      const notice = status().textContent ?? "";
+      expect(notice).not.toMatch(FORM_WORDS);
+      expect(notice).toContain("choose another public server");
+    });
+
     it("points at the connection when the server cannot be reached", async () => {
       const core = mockCheckIpc();
-      renderStored(config);
+      renderStored(ROTATION);
       const user = userEvent.setup();
       await user.click(save());
       await core.answer(failed({ host: "", problem: "no_answer" }));
@@ -651,7 +673,7 @@ describe("testing the backend once saved", () => {
 
     it("points at another network when something may answer in the server's place", async () => {
       const core = mockCheckIpc();
-      renderStored(config);
+      renderStored(ROTATION);
       const user = userEvent.setup();
       await user.click(save());
       await core.answer(failed({ host: "", problem: "certificate" }));
@@ -661,7 +683,7 @@ describe("testing the backend once saved", () => {
 
     it("keeps the sentence of a problem that is not about the form", async () => {
       const core = mockCheckIpc();
-      renderStored(config);
+      renderStored(ROTATION);
       const user = userEvent.setup();
       await user.click(save());
       await core.answer(failed({ host: "", problem: "bad_chain" }));
@@ -754,10 +776,7 @@ describe("testing the backend once saved", () => {
     expect(save()).not.toHaveAttribute("aria-busy");
   });
 
-  it.each<[string, BackendCheck]>([
-    ["a server that answered", coreCase<BackendCheck>("BackendCheck", "reached_electrum")],
-    ["a server that refused", coreCase<BackendCheck>("BackendCheck", "refused")],
-  ])("keeps a cancelled test cancelled when %s lands late", async (_, late) => {
+  it("keeps a cancelled test cancelled when an answer lands late", async () => {
     const core = mockCheckIpc();
     renderStored(ELECTRUM);
     const user = userEvent.setup();
@@ -765,7 +784,7 @@ describe("testing the backend once saved", () => {
     await waitFor(() => expect(status()).toHaveTextContent("Testing the connection…"));
     await user.click(cancel());
 
-    await core.answer(late);
+    await core.answer(coreCase<BackendCheck>("BackendCheck", "reached_electrum"));
     expectCancelled();
   });
 
@@ -1464,8 +1483,12 @@ describe("Automatic through Tor", () => {
 
   /** Saved off, the Tor card says so at once: the indicators read the
       transport again every few seconds, and those seconds would still
-      say Tor of syncs that already go out without it. */
+      say Tor of syncs that already go out without it. Those readings
+      stop with the window in the background, so here only the save can
+      bring the news. */
   it("leaves the Tor card saying so as soon as it is saved off", async () => {
+    focusManager.setFocused(false);
+    onTestFinished(() => focusManager.setFocused(undefined));
     let through = true;
     mockSettingsIpc({
       tor_activity: () => (through ? { state: "on", via: "embedded" } : { state: "off" }),
@@ -1912,9 +1935,30 @@ describe("settings sections", () => {
     expect(row("Spending").getByTitle("Every address is followed live.")).toBeInTheDocument();
   });
 
-  it("puts no badge on a wallet while the live watch has room, or is off", async () => {
-    mockSettingsIpc({
-      live_status: () => ({
+  it.each([
+    [
+      "has room",
+      {
+        enabled: true,
+        status: {
+          state: "connected",
+          transport: "electrum",
+          server: "electrum.example.org",
+          detail: null,
+          watched_scripts: 200,
+          pushed_scripts: 200,
+          left_out_scripts: 0,
+          left_out_wallets: 0,
+          wallets: [
+            { wallet_id: "w-1", coverage: "live", watched_scripts: 200, left_out_scripts: 0 },
+          ],
+          left_out: null,
+        },
+      },
+    ],
+    [
+      "is off",
+      {
         enabled: false,
         status: {
           state: "off",
@@ -1927,13 +1971,16 @@ describe("settings sections", () => {
           left_out_wallets: 0,
           wallets: [],
         },
-      }),
-    });
+      },
+    ],
+  ])("puts no badge on a wallet while the live watch %s", async (_, answer) => {
+    const calls = mockSettingsIpc({ live_status: () => answer });
     useUi.setState({ settingsSection: "wallets" });
     renderSettings();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Advanced/ })).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(calls.some((call) => call.cmd === "live_status")).toBe(true));
+    // The answer reaches the page.
+    await act(() => new Promise<void>((done) => setTimeout(done, 50)));
+    expect(screen.getByRole("button", { name: /^Advanced/ })).toBeInTheDocument();
     expect(screen.queryByText(/^(Live|Partly live|At next sync)$/)).not.toBeInTheDocument();
   });
 

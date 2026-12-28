@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { encode } from "uqr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -132,7 +132,7 @@ describe("AddWalletModal, a descriptor scanned from a plain QR code", () => {
     ["a multipath multisig", MULTISIG, MULTISIG, "multipath_descriptor", "Multipath descriptor (BIP-389)"],
     ["a dense Liana policy", LIANA, LIANA, "multipath_descriptor", "Multipath descriptor (BIP-389)"],
     ["a text ending in a line break", `${LIANA}\r\n`, LIANA, "multipath_descriptor", "Multipath descriptor (BIP-389)"],
-  ] as const)("%s reaches the core as the same text pasted", { timeout: 15_000 }, async (_, text, descriptor, kind, label) => {
+  ] as const)("%s reaches the core as the same text pasted", async (_, text, descriptor, kind, label) => {
     pointCameraAt(text);
     const asked: string[] = [];
     mockIPC((cmd, args) => {
@@ -178,7 +178,7 @@ describe("AddWalletModal, a descriptor scanned from a plain QR code", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
 
     await user.click(screen.getByRole("button", { name: /scan a qr code/i }));
-    await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: 5000 });
+    await waitFor(() => expect(asked).toHaveLength(2));
     const [pasted, scanned] = asked;
     // The core reads both after trimming them.
     expect(scanned).toBe(descriptor);
