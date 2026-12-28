@@ -1633,7 +1633,6 @@ fn dev_suffix(dir: &std::ffi::OsStr) -> String {
     format!("dev{hash:08x}")
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut, reason = "only a debug build changes the context")]
     let mut context = tauri::generate_context!();
