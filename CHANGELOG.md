@@ -69,6 +69,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A wallet name no longer keeps invisible characters that change the order in which it is read, nor line breaks.
 - When two wallets hold the same coin and only one of them has seen it spent in a block, "All wallets" no longer counts it.
 - A transaction replaced by one that pays a higher fee no longer counts in "All wallets" beside its replacement, when only one of your wallets has seen the replacement. A payment from one of your wallets to another counts for both as soon as one of them has seen it.
+- When two of your wallets hold the same coin, the preview of a transaction takes its amount and state from the wallet that knows more about it. A watched address could replace the amount your own wallet had proven with the one a server gave. Change is marked as change whatever the order of your wallets.
+- In the preview of a transaction, the caution about an output too small for most nodes now goes by the type of its address: under 294 sats for P2WPKH, 330 for P2WSH and P2TR, and 546 for P2PKH. It used to show for every output under 546 sats.
+- On a watched address, a coin whose amount was already read keeps it when the server refuses to give the transaction that funded it.
+- Live watch could go quiet on a server that runs mempool, such as mempool.space, when your list of addresses changed while the server was refusing the previous one. It now follows the new list right away.
+- On such a server, Live watch no longer drops a working connection when looking up your transactions takes long. All your wallets used to sync again each time.
+- The details of an old mining reward could name the wrong block, such as block 486,604,799 for a transaction from 2012. The height now shows only when it is the one of its block.
+- In Settings › Network, a Bitcoin address or an extended public key typed as a server and followed by a port is refused for what it is. The message used to repeat it as a wrong host name.
 - When the connection drops between the preview and the confirmation, the Broadcast page says at once that the transaction could not be sent. It used to stay on "Broadcasting…", then send the transaction on its own when the network came back, even if you had left the page. In the same way, setting a lock, renaming or removing a wallet and choosing a server no longer wait for the network.
 - Offline, a wallet you had not opened yet shows what Gerfaut holds of it, where it used to stay on "Loading wallet…".
 - "Hide amounts" stays on when you unlock Gerfaut offline. The first unlock after a start could show the amounts until Gerfaut was closed.
