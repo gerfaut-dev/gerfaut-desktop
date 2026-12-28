@@ -1,6 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -9,6 +8,7 @@ import { useLock } from "../state/lock";
 import { useUi } from "../state/store";
 import { CANDIDATE_URL, RELEASES_URL, useUpdate } from "../state/update";
 import { PREFERENCES } from "../test/fixtures";
+import { renderWithQuery } from "../test/render";
 import { APP_VERSION } from "../views/settings/AboutSection";
 
 const { openLink } = vi.hoisted(() => ({ openLink: vi.fn() }));
@@ -161,12 +161,7 @@ function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
 }
 
 function renderApp() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<App />);
 }
 
 const notice = () => screen.queryByRole("region", { name: "Update available" });

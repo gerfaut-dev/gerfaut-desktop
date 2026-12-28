@@ -18,6 +18,7 @@ import { useWallets } from "../state/queries";
 import { useUi } from "../state/store";
 import { coreCase } from "../test/core";
 import { PREFERENCES, PRICE_TABLE } from "../test/fixtures";
+import { renderWithQuery } from "../test/render";
 import { BackendSection } from "./settings/BackendSection";
 import { SettingsView } from "./SettingsView";
 import { sentence } from "../lib/sentence";
@@ -72,15 +73,12 @@ function renderBackend(
   onSave: (config: BackendConfig) => void = () => {},
   settings: Settings = SETTINGS,
 ) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <BackendSection
-        network="mainnet"
-        settings={settings}
-        onSave={async (config) => onSave(config)}
-      />
-    </QueryClientProvider>,
+  return renderWithQuery(
+    <BackendSection
+      network="mainnet"
+      settings={settings}
+      onSave={async (config) => onSave(config)}
+    />,
   );
 }
 
@@ -375,15 +373,12 @@ describe("saving a server address", () => {
       tls: true,
       onion: false,
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <BackendSection
-          network="mainnet"
-          settings={SETTINGS}
-          onSave={() => Promise.reject({ kind: "vault", message: "vault i/o error: disk full" })}
-        />
-      </QueryClientProvider>,
+    renderWithQuery(
+      <BackendSection
+        network="mainnet"
+        settings={SETTINGS}
+        onSave={() => Promise.reject({ kind: "vault", message: "vault i/o error: disk full" })}
+      />,
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Save backend" }));
@@ -433,15 +428,12 @@ describe("testing the backend once saved", () => {
   }
 
   function renderStored(config: BackendConfig, onSave: () => Promise<void> = async () => {}) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-      <QueryClientProvider client={client}>
-        <BackendSection
-          network="mainnet"
-          settings={{ ...SETTINGS, backends: { mainnet: config } }}
-          onSave={onSave}
-        />
-      </QueryClientProvider>,
+    return renderWithQuery(
+      <BackendSection
+        network="mainnet"
+        settings={{ ...SETTINGS, backends: { mainnet: config } }}
+        onSave={onSave}
+      />,
     );
   }
 
@@ -1456,20 +1448,17 @@ describe("Automatic through Tor", () => {
 
   it("says why the core would not store it, in its words", async () => {
     mockServers();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <BackendSection
-          network="mainnet"
-          settings={AUTOMATIC}
-          onSave={() =>
-            Promise.reject({
-              kind: "server",
-              message: "no public server of this network has an onion address",
-            })
-          }
-        />
-      </QueryClientProvider>,
+    renderWithQuery(
+      <BackendSection
+        network="mainnet"
+        settings={AUTOMATIC}
+        onSave={() =>
+          Promise.reject({
+            kind: "server",
+            message: "no public server of this network has an onion address",
+          })
+        }
+      />,
     );
     const user = userEvent.setup();
     await user.click(tor());
@@ -1573,12 +1562,7 @@ const WALLET: WalletMeta = {
 };
 
 function renderSettings(wallets: WalletMeta[] = [WALLET], settings: Settings = SETTINGS) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <SettingsView settings={settings} wallets={wallets} />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<SettingsView settings={settings} wallets={wallets} />);
 }
 
 /** The view fed from the vault, as the app feeds it: what the wallets
@@ -1589,12 +1573,7 @@ function LiveSettings() {
 }
 
 function renderLiveSettings() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <LiveSettings />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<LiveSettings />);
 }
 
 /** Answers what the sections ask on their own, and records every call. */

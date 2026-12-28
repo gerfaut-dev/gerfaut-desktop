@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FALSE_PROOF } from "../lib/ipc";
 import type { LeftOut, ServerSoftware, WatchStatus } from "../lib/ipc";
+import { renderWithQuery, testClient } from "../test/render";
 import {
   LIVE_STATUS,
   LIVE_SYNC_FAILED,
@@ -208,15 +209,11 @@ describe("the events of the watch", () => {
   afterEach(() => clearMocks());
 
   function mount(enabled = true) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testClient();
     client.setQueryData(keys.snapshot("w1"), { marker: "w1" });
     client.setQueryData(keys.snapshot("w2"), { marker: "w2" });
     client.setQueryData(keys.wallets("signet"), []);
-    render(
-      <QueryClientProvider client={client}>
-        <Probe enabled={enabled} />
-      </QueryClientProvider>,
-    );
+    renderWithQuery(<Probe enabled={enabled} />, client);
     return client;
   }
 

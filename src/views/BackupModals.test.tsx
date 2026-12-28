@@ -13,6 +13,7 @@ import type {
 } from "../lib/ipc";
 import { useUi } from "../state/store";
 import { coreCase } from "../test/core";
+import { renderWithQuery } from "../test/render";
 import { BackupExportModal, BackupRestoreModal } from "./BackupModals";
 
 // The file dialogs open on the Rust side: a test answers the command
@@ -171,8 +172,7 @@ const PREVIEW: BackupPreview = {
 };
 
 function renderModal(node: React.ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithQuery(node);
 }
 
 afterEach(() => {

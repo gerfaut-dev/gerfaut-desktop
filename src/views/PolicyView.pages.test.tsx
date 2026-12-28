@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PolicySnapshot } from "../lib/ipc";
 import { policyDigest } from "../lib/policy";
 import { ABSOLUTE, MULTISIG, RECOVERY_PATHS, RELATIVE, RELATIVE_OPEN } from "../test/corePolicies";
+import { renderWithQuery } from "../test/render";
 import { PolicyView } from "./PolicyView";
 
 afterEach(() => clearMocks());
@@ -32,12 +32,7 @@ async function readPage(snapshot: PolicySnapshot): Promise<string[]> {
     if (command === "wallet_policy") return snapshot;
     throw new Error(`${command} is not part of this page`);
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { container, unmount } = render(
-    <QueryClientProvider client={client}>
-      <PolicyView walletId="w1" />
-    </QueryClientProvider>,
-  );
+  const { client, container, unmount } = renderWithQuery(<PolicyView walletId="w1" />);
   await screen.findByRole("region", { name: "Keys" });
   const { figure, label } = policyDigest(snapshot);
   const lines = [`Overview: ${figure} ${label}`];

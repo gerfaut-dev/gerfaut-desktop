@@ -1,9 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createElement } from "react";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useFiatValue } from "../../components/Amount";
 import type { PriceQuote, PriceReading, PriceTrouble } from "../../lib/ipc";
@@ -11,6 +9,7 @@ import { usePriceHistory } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { coreCase } from "../../test/core";
 import { LASTING_TROUBLE, PRICE_TABLE, QUIET_TROUBLE, fresh, kept } from "../../test/fixtures";
+import { providerFor, renderWithQuery } from "../../test/render";
 import { GeneralSection } from "./GeneralSection";
 
 // The settings' price line and its note, and the fiat value of an
@@ -59,12 +58,11 @@ function Fiat() {
 }
 
 function renderSettings() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
+  const { client } = renderWithQuery(
+    <>
       <GeneralSection />
       <Fiat />
-    </QueryClientProvider>,
+    </>,
   );
   return client;
 }
@@ -231,21 +229,14 @@ describe("a failed price request", () => {
   });
 
   it("is not asked again by the window for the price", async () => {
-    render(
-      <QueryClientProvider client={retrying()}>
-        <GeneralSection />
-      </QueryClientProvider>,
-    );
+    renderWithQuery(<GeneralSection />, retrying());
     await waitFor(() => expect(count("fetch_price")).toBe(1));
     await wait(1_300);
     expect(count("fetch_price")).toBe(1);
   });
 
   it("is not asked again by the window for the series", async () => {
-    const client = retrying();
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client }, children);
-    renderHook(() => usePriceHistory("month", true), { wrapper });
+    renderHook(() => usePriceHistory("month", true), { wrapper: providerFor(retrying()) });
     await waitFor(() => expect(count("fetch_price_history")).toBe(1));
     await wait(1_300);
     expect(count("fetch_price_history")).toBe(1);

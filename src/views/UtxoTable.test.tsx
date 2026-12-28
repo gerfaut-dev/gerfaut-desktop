@@ -1,6 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { UtxoInfo } from "../lib/ipc";
@@ -8,6 +7,7 @@ import { digestBranch, type NamedBranch } from "../lib/policy";
 import { useUi } from "../state/store";
 import { MULTISIG, RECOVERY_PATHS } from "../test/corePolicies";
 import { PRICE_TABLE } from "../test/fixtures";
+import { renderWithQuery } from "../test/render";
 import { UtxoTable } from "./UtxoTable";
 
 function utxo(vout: number, confirmations: number): UtxoInfo {
@@ -35,12 +35,7 @@ function renderTable(utxos: UtxoInfo[], timed: NamedBranch | null = null) {
     if (cmd === "price_table") return PRICE_TABLE;
     return null;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <UtxoTable utxos={utxos} timed={timed} />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<UtxoTable utxos={utxos} timed={timed} />);
 }
 
 /** The row holding a coin's outpoint, found by what it shows. */

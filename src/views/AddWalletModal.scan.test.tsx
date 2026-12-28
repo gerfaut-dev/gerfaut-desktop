@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { encode } from "uqr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ParsedInput, QrProgress, RecognizedKind } from "../lib/ipc";
 import { useUi } from "../state/store";
+import { renderWithQuery } from "../test/render";
 import { AddWalletModal } from "./AddWalletModal";
 
 // Unlike the other scanner tests, nothing stands in for the decoder
@@ -162,12 +162,7 @@ describe("AddWalletModal, a descriptor scanned from a plain QR code", () => {
       }
     });
     useUi.setState({ addWalletOpen: true });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <AddWalletModal activeNetwork="mainnet" />
-      </QueryClientProvider>,
-    );
+    renderWithQuery(<AddWalletModal activeNetwork="mainnet" />);
     const user = userEvent.setup();
 
     fireEvent.change(screen.getByLabelText(/descriptor, extended public key/i), {

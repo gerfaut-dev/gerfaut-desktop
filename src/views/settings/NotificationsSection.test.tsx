@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BackendConfig, Network, PreferencesChange, WatchStatus } from "../../lib/ipc";
 import { useUi } from "../../state/store";
 import { PREFERENCES } from "../../test/fixtures";
+import { renderWithQuery } from "../../test/render";
 import { NotificationsSection } from "./NotificationsSection";
 
 const OFF: WatchStatus = {
@@ -69,12 +69,7 @@ function renderCard(
   backends: Partial<Record<Network, BackendConfig>> = {},
   network: Network = "mainnet",
 ) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <NotificationsSection settings={{ backends, active_network: network }} />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<NotificationsSection settings={{ backends, active_network: network }} />);
 }
 
 const statusLine = () => screen.getByRole("status", { name: "Live watch status" });

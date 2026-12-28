@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { WalletMeta } from "../lib/ipc";
 import { moveItem } from "../lib/reorder";
+import { renderWithQuery } from "../test/render";
 import { useWallets } from "./queries";
 import { useWalletOrder } from "./walletOrder";
 
@@ -66,12 +66,7 @@ function vault(lists: () => WalletMeta[]) {
 }
 
 function renderHarness() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <Harness />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<Harness />);
 }
 
 const order = () => screen.getByTestId("order").textContent;

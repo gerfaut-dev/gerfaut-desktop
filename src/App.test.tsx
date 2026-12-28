@@ -1,9 +1,8 @@
-import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { onlineManager } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "./App";
 import type {
   LockVerdict,
   Settings,
@@ -17,6 +16,7 @@ import { useLock } from "./state/lock";
 import { useUi } from "./state/store";
 import { coreCase } from "./test/core";
 import { PREFERENCES, PRICE_TABLE } from "./test/fixtures";
+import { testClient } from "./test/render";
 import {
   FINGERPRINT,
   openSettings,
@@ -796,16 +796,10 @@ describe("the app lock", () => {
       subtree: true,
     });
 
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
+    const client = testClient();
     client.setQueryData(["wallets", "signet"], [WALLET]);
     try {
-      render(
-        <QueryClientProvider client={client}>
-          <App />
-        </QueryClientProvider>,
-      );
+      renderApp(client);
       await screen.findByText("Locked");
     } finally {
       observer.disconnect();
@@ -841,12 +835,7 @@ describe("the app lock", () => {
   it("Ctrl+L shuts the vault and empties what it had answered", async () => {
     const seen: string[] = [];
     mockLocked([{ unlocked: true, failures: 0, retry_after_secs: 0 }], undefined, seen);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <App />
-      </QueryClientProvider>,
-    );
+    const { client } = renderApp();
     const user = userEvent.setup();
 
     await user.type(await screen.findByLabelText("PIN"), "1234");
@@ -908,12 +897,7 @@ describe("the app lock", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <App />
-      </QueryClientProvider>,
-    );
+    const { client } = renderApp();
     const user = userEvent.setup();
 
     await user.type(await screen.findByLabelText("PIN"), "1234");

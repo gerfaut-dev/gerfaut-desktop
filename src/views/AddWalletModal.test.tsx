@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { excursionSince } from "../lib/excursion";
 import type { ParsedInput } from "../lib/ipc";
 import { useUi } from "../state/store";
+import { renderWithQuery } from "../test/render";
 import { AddWalletModal, MAX_WALLET_FILE_BYTES, scriptHint } from "./AddWalletModal";
 
 // The camera is out of reach here: the scanner hands over at once the
@@ -57,12 +57,7 @@ const PARSED_TPUB: ParsedInput = {
 };
 
 function renderModal() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <AddWalletModal activeNetwork="signet" />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<AddWalletModal activeNetwork="signet" />);
 }
 
 /** Gets to the confirmation step with the fixture the core returns. */
