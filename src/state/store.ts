@@ -372,7 +372,7 @@ export const useUi = create<UiState>((set, get) => ({
 export function useFollowSystemTheme() {
   const theme = useUi((state) => state.theme);
   useEffect(() => {
-    if (theme !== "system" || typeof window === "undefined" || !window.matchMedia) return;
+    if (theme !== "system" || !window.matchMedia) return;
     const query = window.matchMedia("(prefers-color-scheme: dark)");
     const follow = () => applyTheme("system");
     query.addEventListener("change", follow);
@@ -384,7 +384,6 @@ export function applyTheme(theme: ThemePref) {
   const dark =
     theme === "dark" ||
     (theme === "system" &&
-      typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-color-scheme: dark)").matches);
   const root = document.documentElement;
   const next = dark ? "dark" : "light";

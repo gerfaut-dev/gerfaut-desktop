@@ -431,7 +431,7 @@ export function BackendSection({
     }
   };
 
-  const networkLabel = NETWORKS.find((option) => option.value === network)?.label;
+  const networkLabel = NETWORK_LABEL[network];
 
   /** The field the selected source needs, rendered under its own option
       so no reader has to guess which one it belongs to. */
@@ -657,15 +657,13 @@ export function BackendSection({
         </fieldset>
 
         {kind !== "public_esplora" && (
-          <>
-            <OwnNodeSwitch
-              checked={ownNode}
-              onChange={(on) => {
-                setOwnNode(on);
-                clearRefusal();
-              }}
-            />
-          </>
+          <OwnNodeSwitch
+            checked={ownNode}
+            onChange={(on) => {
+              setOwnNode(on);
+              clearRefusal();
+            }}
+          />
         )}
         {inTheClear && (
           <p className="mt-3 max-w-[65ch] text-pretty font-ui text-xs text-muted">
@@ -695,8 +693,7 @@ export function BackendSection({
             onCancel={() => cancelBackendTest(network)}
             onTestAgain={() => {
               saveButton.current?.focus();
-              const stored = settings.backends[network] ?? { type: "public_esplora" };
-              void testBackend(network, testedBackend(stored, servers.data));
+              void testBackend(network, testedBackend(current, servers.data));
             }}
           />
         </CardFoot>
@@ -787,7 +784,7 @@ export function BackendRefusalNotice({ activeNetwork }: { activeNetwork: Network
   if (!unseen || !refusal) return null;
 
   const close = () => useBackendSave.setState({ unseen: null });
-  const label = NETWORKS.find((option) => option.value === unseen)?.label ?? unseen;
+  const label = NETWORK_LABEL[unseen];
   const { config } = refusal;
   // The address typed, or the public server picked by its name.
   const target =
@@ -859,7 +856,7 @@ export function testedBackend(config: BackendConfig, servers?: PublicServer[]): 
   return {
     protocol,
     // Automatic through Tor reaches onion services too: the wait is Tor's.
-    onion: /\.onion\.?$/i.test(host) || isOverTor(config),
+    onion: isOnionHost(host) || isOverTor(config),
     publicServer: config.type === "public_esplora",
   };
 }

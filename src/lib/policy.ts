@@ -201,7 +201,7 @@ function joinWords(parts: string[], word: string): string {
   return `${parts.slice(0, -1).join(", ")} ${word} ${parts[parts.length - 1]}`;
 }
 
-function capitalize(text: string): string {
+export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -271,12 +271,11 @@ export function timelockText(timelock: Timelock): string {
 
 // --- state ----------------------------------------------------------------
 
-/** The core's tone, as the pill takes it. */
-export type StatusTone = BranchTone;
 export type StatusGlyph = "check" | "clock" | "coins" | "lock";
 
 export interface BranchStatus {
-  tone: StatusTone;
+  /** The core's tone, as the pill takes it. */
+  tone: BranchTone;
   glyph: StatusGlyph;
   text: string;
   /** The coins whose relative lock has run out and that the next block
