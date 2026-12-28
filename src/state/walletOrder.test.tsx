@@ -3,35 +3,13 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { WalletMeta } from "../lib/ipc";
 import { moveItem } from "../lib/reorder";
+import { coreCase } from "../test/core";
 import { renderWithQuery } from "../test/render";
 import { useWallets } from "./queries";
 import { useWalletOrder } from "./walletOrder";
 
 function meta(id: string): WalletMeta {
-  return {
-    id,
-    name: id.toUpperCase(),
-    icon: "wallet",
-    network: "signet",
-    kind: { type: "single_address", address: `tb1q${id}` },
-    recognized_as: "address",
-    created_at: 1_755_000_000,
-    gap_limit: 20,
-    scan_gap: 20,
-    labels: {},
-    last_sync: null,
-    cached: {
-      balance: {
-        confirmed: 0,
-        trusted_pending: 0,
-        untrusted_pending: 0,
-        pending_net_sats: null,
-        immature: 0,
-        total: 0,
-      },
-      tx_count: 0,
-    },
-  };
+  return { ...coreCase<WalletMeta>("WalletMeta", "synced"), id, name: id.toUpperCase() };
 }
 
 /** The list as a view reads it: from the vault, through the order. */

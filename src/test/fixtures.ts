@@ -1,5 +1,6 @@
-// What gerfaut-core answers about the preferences and the price table,
-// read from its reference JSON (see core.ts), as the tests need it.
+// What gerfaut-core answers about the preferences, the price table and
+// the live watch, read from its reference JSON (see core.ts), as the
+// tests need it.
 
 import type {
   Preferences,
@@ -8,6 +9,7 @@ import type {
   PriceReading,
   PriceTable,
   PriceTrouble,
+  WatchStatus,
 } from "../lib/ipc";
 import { coreCase } from "./core";
 
@@ -32,6 +34,9 @@ export const PREFERENCES = coreCase<Preferences>("Preferences", "default");
 
 /** The core's table, whole, in its shape and order. */
 export const PRICE_TABLE = coreCase<PriceTable>("PriceTable", "table");
+
+/** The live watch as the core reports it while it does not run. */
+export const LIVE_OFF = coreCase<WatchStatus>("WatchStatus", "off");
 
 /** A stand-in for the core's `set_preferences`: the change applied to
     what it holds, answered whole. Nothing more: a test of a rule the

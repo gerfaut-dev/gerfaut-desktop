@@ -2,28 +2,15 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../App";
-import type { Settings, UpdateStatus } from "../lib/ipc";
+import type { UpdateStatus } from "../lib/ipc";
 import { useLock } from "../state/lock";
 import { useUi } from "../state/store";
 import { CANDIDATE_URL, RELEASES_URL, useUpdate } from "../state/update";
-import { PREFERENCES } from "../test/fixtures";
-import { renderWithQuery } from "../test/render";
+import { renderApp, SETTINGS } from "../test/app";
 import { APP_VERSION } from "../views/settings/AboutSection";
 
 const { openLink } = vi.hoisted(() => ({ openLink: vi.fn() }));
 vi.mock("../lib/links", () => ({ openLink }));
-
-const SETTINGS: Settings = {
-  active_network: "signet",
-  backends: {},
-  gap_limit: 20,
-  app_prefs: { "onboarding.seen": "1" },
-  electrum_certs: {},
-  app_lock: null,
-  tor: { mode: "auto", socks_proxy: null },
-  preferences: PREFERENCES,
-};
 
 /** What a check finds: a newer release, nothing newer, or no answer.
     Which release is newer, when a check is due and what was closed are
@@ -158,10 +145,6 @@ function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
     }
   });
   return core;
-}
-
-function renderApp() {
-  return renderWithQuery(<App />);
 }
 
 const notice = () => screen.queryByRole("region", { name: "Update available" });

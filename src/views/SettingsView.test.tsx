@@ -17,7 +17,7 @@ import { useBackendSave } from "../state/backendSave";
 import { useWallets } from "../state/queries";
 import { useUi } from "../state/store";
 import { coreCase } from "../test/core";
-import { PREFERENCES, PRICE_TABLE } from "../test/fixtures";
+import { LIVE_OFF, PREFERENCES, PRICE_TABLE } from "../test/fixtures";
 import { renderWithQuery } from "../test/render";
 import { BackendSection } from "./settings/BackendSection";
 import { SettingsView } from "./SettingsView";
@@ -1603,20 +1603,7 @@ function mockSettingsIpc(
       case "price_table":
         return PRICE_TABLE;
       case "live_status":
-        return {
-          enabled: false,
-          status: {
-            state: "off",
-            transport: null,
-            server: null,
-            detail: null,
-            watched_scripts: 0,
-            pushed_scripts: 0,
-            left_out_scripts: 0,
-            left_out_wallets: 0,
-            wallets: [],
-          },
-        };
+        return { enabled: false, status: LIVE_OFF };
       default:
         throw new Error(`unexpected command ${cmd}`);
     }
@@ -1935,23 +1922,7 @@ describe("settings sections", () => {
         },
       },
     ],
-    [
-      "is off",
-      {
-        enabled: false,
-        status: {
-          state: "off",
-          transport: null,
-          server: null,
-          detail: null,
-          watched_scripts: 0,
-          pushed_scripts: 0,
-          left_out_scripts: 0,
-          left_out_wallets: 0,
-          wallets: [],
-        },
-      },
-    ],
+    ["is off", { enabled: false, status: LIVE_OFF }],
   ])("puts no badge on a wallet while the live watch %s", async (_, answer) => {
     const calls = mockSettingsIpc({ live_status: () => answer });
     useUi.setState({ settingsSection: "wallets" });
