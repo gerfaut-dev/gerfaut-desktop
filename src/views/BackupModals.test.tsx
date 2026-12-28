@@ -117,8 +117,27 @@ const PREVIEW: BackupPreview = {
   gap_limit: 20,
 };
 
-function renderModal(node: React.ReactNode) {
-  return renderWithQuery(node);
+function renderExport() {
+  renderWithQuery(
+    <BackupExportModal open onClose={() => {}} wallets={WALLETS} activeNetwork="signet" />,
+  );
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/** The same password in both fields, then the export asked for. */
+async function createBackup(user: User) {
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.type(screen.getByLabelText("Confirm password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: /create backup/i }));
+}
+
+/** The picked file read, then opened with its password. */
+async function openPickedFile(user: User) {
+  await user.click(screen.getByRole("button", { name: /open a file/i }));
+  await screen.findByText(/Backup read from/);
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: /open backup/i }));
 }
 
 afterEach(() => {
@@ -141,14 +160,7 @@ describe("exporting a backup", () => {
       calls.push(cmd);
       throw new Error(`unexpected command ${cmd}`);
     });
-    renderModal(
-      <BackupExportModal
-        open
-        onClose={() => {}}
-        wallets={WALLETS}
-        activeNetwork="signet"
-      />,
-    );
+    renderExport();
     const user = userEvent.setup();
 
     await user.type(screen.getByLabelText("Password"), "short");
@@ -161,14 +173,7 @@ describe("exporting a backup", () => {
 
   it("two different passwords are refused", async () => {
     mockIPC(() => undefined);
-    renderModal(
-      <BackupExportModal
-        open
-        onClose={() => {}}
-        wallets={WALLETS}
-        activeNetwork="signet"
-      />,
-    );
+    renderExport();
     const user = userEvent.setup();
 
     await user.type(screen.getByLabelText("Password"), "correct horse");
@@ -187,20 +192,11 @@ describe("exporting a backup", () => {
       }
       throw new Error(`unexpected command ${cmd}`);
     });
-    renderModal(
-      <BackupExportModal
-        open
-        onClose={() => {}}
-        wallets={WALLETS}
-        activeNetwork="signet"
-      />,
-    );
+    renderExport();
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("switch", { name: /include node settings/i }));
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.type(screen.getByLabelText("Confirm password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /create backup/i }));
+    await createBackup(user);
 
     await screen.findByText(/2 wallets ·/);
     const options = (sent as { options: { wallet_ids: null; include_settings: boolean } })
@@ -216,14 +212,7 @@ describe("exporting a backup", () => {
     // The file travels. Whoever ends up with it runs guesses on their
     // own machine, forever: nothing slows that down but the passphrase.
     mockIPC(() => undefined);
-    renderModal(
-      <BackupExportModal
-        open
-        onClose={() => {}}
-        wallets={WALLETS}
-        activeNetwork="signet"
-      />,
-    );
+    renderExport();
 
     const hint = screen.getByText(
       /This file can be copied and guessed offline: use a long passphrase, several words\./,
@@ -245,20 +234,11 @@ describe("exporting a backup", () => {
       }
       throw new Error(`unexpected command ${cmd}`);
     });
-    renderModal(
-      <BackupExportModal
-        open
-        onClose={() => {}}
-        wallets={WALLETS}
-        activeNetwork="signet"
-      />,
-    );
+    renderExport();
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("radio", { name: /signet only/i }));
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.type(screen.getByLabelText("Confirm password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /create backup/i }));
+    await createBackup(user);
 
     await screen.findByText(/1 wallet ·/);
     expect((sent as { options: { wallet_ids: string[] } }).options.wallet_ids).toEqual(["w1"]);
@@ -267,7 +247,7 @@ describe("exporting a backup", () => {
   /** Every wallet on the network shown: nothing to choose, so no group
       of one option that would read as a second primary button. */
   it("says the scope plainly when there is no choice to make", () => {
-    renderModal(
+    renderWithQuery(
       <BackupExportModal
         open
         onClose={() => {}}
@@ -292,19 +272,10 @@ describe("exporting a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(
-      <BackupExportModal
-        open
-        onClose={() => {}}
-        wallets={WALLETS}
-        activeNetwork="signet"
-      />,
-    );
+    renderExport();
     const user = userEvent.setup();
 
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.type(screen.getByLabelText("Confirm password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /create backup/i }));
+    await createBackup(user);
     await user.click(await screen.findByRole("button", { name: /save file/i }));
 
     // The dialog is Rust's: the screen sends the sealed bytes and the
@@ -328,19 +299,10 @@ describe("exporting a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(
-      <BackupExportModal
-        open
-        onClose={() => {}}
-        wallets={WALLETS}
-        activeNetwork="signet"
-      />,
-    );
+    renderExport();
     const user = userEvent.setup();
 
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.type(screen.getByLabelText("Confirm password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /create backup/i }));
+    await createBackup(user);
     await user.click(await screen.findByRole("button", { name: /save file/i }));
 
     // Nothing was written, so nothing is claimed; the file can still be
@@ -366,19 +328,10 @@ describe("exporting a backup", () => {
       }
       throw new Error(`unexpected command ${cmd}`);
     });
-    renderModal(
-      <BackupExportModal
-        open
-        onClose={() => {}}
-        wallets={WALLETS}
-        activeNetwork="signet"
-      />,
-    );
+    renderExport();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.type(screen.getByLabelText("Confirm password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /create backup/i }));
+    await createBackup(user);
     await screen.findByText(/2 wallets ·/);
     await user.click(screen.getByRole("button", { name: /show qr code/i }));
 
@@ -468,7 +421,7 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
     // Nothing to open before a source is held.
@@ -507,7 +460,7 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /open a file/i }));
@@ -530,13 +483,10 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
 
     await waitFor(() => expect(screen.getByLabelText("Password")).toBeDisabled());
     answer({ kind: "wrong_key", message: "vault decryption failed: wrong key or corrupted file" });
@@ -550,7 +500,7 @@ describe("restoring a backup", () => {
       if (cmd === "preview_backup") return new Promise(() => {});
       throw new Error(`unexpected command ${cmd}`);
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /open a file/i }));
     await screen.findByText(/Backup read from/);
@@ -573,7 +523,7 @@ describe("restoring a backup", () => {
       if (cmd === "preview_backup") return new Promise((resolve) => (list = resolve));
       throw new Error(`unexpected command ${cmd}`);
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /open a file/i }));
     await screen.findByText(/Backup read from/);
@@ -604,7 +554,7 @@ describe("restoring a backup", () => {
       }
       return undefined;
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /open a file/i }));
     await screen.findByText(/Backup read from/);
@@ -685,13 +635,10 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
 
     expect(
       await screen.findByText("This is not a Gerfaut backup, or it is damaged."),
@@ -726,15 +673,12 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
     const sentence =
       "This backup was made with a newer version of Gerfaut. Update Gerfaut to open it.";
 
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
     expect(await screen.findByText(sentence)).toBeInTheDocument();
 
     // Typing takes the first refusal away: the second brings its own.
@@ -765,13 +709,10 @@ describe("restoring a backup", () => {
     });
 
     // Drive the preview step through the file path.
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
 
     await screen.findByText("Savings");
     const boxes = screen.getAllByRole("checkbox");
@@ -825,13 +766,10 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={onClose} activeNetwork="mainnet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={onClose} activeNetwork="mainnet" />);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
     await user.click(await screen.findByRole("button", { name: /restore 1 wallet/i }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -857,12 +795,9 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
     await screen.findByText("Cold storage");
 
     await user.click(screen.getByRole("button", { name: /restore 1 wallet/i }));
@@ -910,13 +845,10 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
     await screen.findByText("Savings");
 
     expect(
@@ -951,13 +883,10 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
     await screen.findByText("Savings");
 
     const signet = screen.getByText("umbrel.local").closest("dd")!;
@@ -985,12 +914,9 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
     await screen.findByText("Savings");
 
     expect(
@@ -1031,12 +957,9 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
 
     const row = (name: string) => screen.getByText(name).closest("li")!;
     await screen.findByText("Cold storage");
@@ -1076,13 +999,10 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
 
     const refused = await screen.findByRole("checkbox", { name: /Handed over/ });
     expect(refused).toHaveAccessibleName(/Cannot be restored/);
@@ -1111,13 +1031,10 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
 
     // Shown rather than dropped: a backup that seems to have lost a
     // wallet is worse than one that says why it will skip it. A screen
@@ -1170,12 +1087,9 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
 
     const moves = /Restoring moves its receive addresses up to index 9\./;
     const travel = await screen.findByRole("checkbox", { name: /Travel/ });
@@ -1227,12 +1141,9 @@ describe("restoring a backup", () => {
       }
     });
     const onClose = vi.fn();
-    renderModal(<BackupRestoreModal open onClose={onClose} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={onClose} activeNetwork="signet" />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
     await screen.findByText(wallets[0].name);
     const toasts: (string | null)[] = [];
     onTestFinished(useUi.subscribe((state) => toasts.push(state.toast)));
@@ -1296,12 +1207,9 @@ describe("restoring a backup", () => {
           throw new Error(`unexpected command ${cmd}`);
       }
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /open a file/i }));
-    await screen.findByText(/Backup read from/);
-    await user.type(screen.getByLabelText("Password"), "correct horse");
-    await user.click(screen.getByRole("button", { name: /open backup/i }));
+    await openPickedFile(user);
 
     expect((await screen.findByText("own.example")).closest("dd")).toHaveTextContent(
       "own.example · own node",
@@ -1318,7 +1226,7 @@ describe("restoring a backup", () => {
       if (cmd === "pick_backup_file") return null;
       throw new Error(`unexpected command ${cmd}`);
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /open a file/i }));
@@ -1335,7 +1243,7 @@ describe("restoring a backup", () => {
       if (cmd === "pick_backup_file") return PICKED;
       throw new Error(`unexpected command ${cmd}`);
     });
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /open a file/i }));
@@ -1372,7 +1280,7 @@ describe("restoring a backup", () => {
     const track = fakeCamera();
     const tick = manualAnimationFrames();
 
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /scan a qr code/i }));
@@ -1417,7 +1325,7 @@ describe("restoring a backup", () => {
     fakeCamera();
     const tick = manualAnimationFrames();
 
-    renderModal(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /scan a qr code/i }));
     await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalled());
