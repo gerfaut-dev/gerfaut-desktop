@@ -1,6 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../App";
 import type {
@@ -14,7 +13,8 @@ import type {
 } from "../lib/ipc";
 import { useBackendSave } from "../state/backendSave";
 import { useUi } from "../state/store";
-import { PREFERENCES, PRICE_TABLE, fresh, preferencesHeld } from "./fixtures";
+import { LIVE_OFF, PREFERENCES, PRICE_TABLE, fresh, preferencesHeld } from "./fixtures";
+import { renderWithQuery, testClient } from "./render";
 
 /** What the core answers about Tor on a machine with no daemon. */
 export const TOR_STATUS = {
@@ -149,19 +149,6 @@ export const PRICE_HISTORY = {
   source: "coingecko",
   range: "month",
   at: 1_755_000_000,
-};
-
-/** The live watch as the core reports it while it does not run. */
-export const LIVE_OFF = {
-  state: "off",
-  transport: null,
-  server: null,
-  detail: null,
-  watched_scripts: 0,
-  pushed_scripts: 0,
-  left_out_scripts: 0,
-  left_out_wallets: 0,
-  wallets: [],
 };
 
 /** What the core publishes for signet, the workspace network here. */
@@ -314,16 +301,8 @@ export function walletIpc(
   }, { shouldMockEvents: events });
 }
 
-export function renderApp(
-  client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  }),
-) {
-  return render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+export function renderApp(client = testClient()) {
+  return renderWithQuery(<App />, client);
 }
 
 export function sidebar() {

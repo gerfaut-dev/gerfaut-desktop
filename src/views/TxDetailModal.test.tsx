@@ -1,6 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TxDetailModal } from "./TxDetailModal";
@@ -8,6 +7,7 @@ import type { Network, TxDetail, TxIo } from "../lib/ipc";
 import { formatFiat, formatTimestamp } from "../lib/format";
 import { useUi } from "../state/store";
 import { PRICE_TABLE, fresh } from "../test/fixtures";
+import { renderWithQuery } from "../test/render";
 
 const opener = vi.hoisted(() => ({ openLink: vi.fn() }));
 vi.mock("../lib/links", () => opener);
@@ -89,12 +89,7 @@ function open(detail: TxDetail = DETAIL, network: Network = "signet") {
     return undefined;
   });
   useUi.setState({ selectedTxid: TXID });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <TxDetailModal walletId="w-1" network={network} />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<TxDetailModal walletId="w-1" network={network} />);
 }
 
 describe("TxDetailModal", () => {

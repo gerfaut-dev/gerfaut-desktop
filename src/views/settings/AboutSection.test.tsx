@@ -1,19 +1,14 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { renderWithQuery } from "../../test/render";
 import { APP_VERSION, AboutSection, BETA, ISSUES_URL, PRIVACY_URL } from "./AboutSection";
 
 const { openLink } = vi.hoisted(() => ({ openLink: vi.fn() }));
 vi.mock("../../lib/links", () => ({ openLink }));
 
 function renderAbout() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <AboutSection />
-    </QueryClientProvider>,
-  );
+  renderWithQuery(<AboutSection />);
   return userEvent.setup();
 }
 

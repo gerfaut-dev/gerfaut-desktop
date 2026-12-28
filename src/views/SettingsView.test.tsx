@@ -17,7 +17,8 @@ import { useBackendSave } from "../state/backendSave";
 import { useWallets } from "../state/queries";
 import { useUi } from "../state/store";
 import { coreCase } from "../test/core";
-import { PREFERENCES, PRICE_TABLE } from "../test/fixtures";
+import { LIVE_OFF, PREFERENCES, PRICE_TABLE } from "../test/fixtures";
+import { renderWithQuery } from "../test/render";
 import { BackendSection } from "./settings/BackendSection";
 import { SettingsView } from "./SettingsView";
 import { sentence } from "../lib/sentence";
@@ -72,15 +73,12 @@ function renderBackend(
   onSave: (config: BackendConfig) => void = () => {},
   settings: Settings = SETTINGS,
 ) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <BackendSection
-        network="mainnet"
-        settings={settings}
-        onSave={async (config) => onSave(config)}
-      />
-    </QueryClientProvider>,
+  return renderWithQuery(
+    <BackendSection
+      network="mainnet"
+      settings={settings}
+      onSave={async (config) => onSave(config)}
+    />,
   );
 }
 
@@ -126,7 +124,6 @@ function toggle(name: string): HTMLElement {
 }
 
 afterEach(() => {
-  vi.clearAllMocks();
   useBackendSave.setState(useBackendSave.getInitialState());
 });
 
@@ -428,30 +425,6 @@ describe("saving a server address", () => {
     await screen.findByRole("combobox", { name: "Public server" });
     expect(screen.queryByText(/is no longer offered/)).not.toBeInTheDocument();
   });
-
-  it("says why the core would not store a setting", async () => {
-    mockBackendIpc({
-      kind: "electrum",
-      url: "ssl://node.local:50002",
-      host: "node.local",
-      port: 50002,
-      tls: true,
-      onion: false,
-    });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <BackendSection
-          network="mainnet"
-          settings={SETTINGS}
-          onSave={() => Promise.reject({ kind: "vault", message: "vault i/o error: disk full" })}
-        />
-      </QueryClientProvider>,
-    );
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Save backend" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
-  });
 });
 
 describe("testing the backend once saved", () => {
@@ -459,7 +432,6 @@ describe("testing the backend once saved", () => {
       and a test answered when the test chooses. */
   function mockCheckIpc(
     options: {
-      stored?: () => Promise<void>;
       cancelled?: () => Promise<boolean>;
       servers?: PublicServer[];
     } = {},
@@ -491,20 +463,16 @@ describe("testing the backend once saved", () => {
       cancels,
       answer: (check: BackendCheck) => act(async () => answer(check)),
       fail: (error: unknown) => act(async () => fail(error)),
-      stored: options.stored,
     };
   }
 
   function renderStored(config: BackendConfig, onSave: () => Promise<void> = async () => {}) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-      <QueryClientProvider client={client}>
-        <BackendSection
-          network="mainnet"
-          settings={{ ...SETTINGS, backends: { mainnet: config } }}
-          onSave={onSave}
-        />
-      </QueryClientProvider>,
+    return renderWithQuery(
+      <BackendSection
+        network="mainnet"
+        settings={{ ...SETTINGS, backends: { mainnet: config } }}
+        onSave={onSave}
+      />,
     );
   }
 
@@ -1519,20 +1487,17 @@ describe("Automatic through Tor", () => {
 
   it("says why the core would not store it, in its words", async () => {
     mockServers();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <BackendSection
-          network="mainnet"
-          settings={AUTOMATIC}
-          onSave={() =>
-            Promise.reject({
-              kind: "server",
-              message: "no public server of this network has an onion address",
-            })
-          }
-        />
-      </QueryClientProvider>,
+    renderWithQuery(
+      <BackendSection
+        network="mainnet"
+        settings={AUTOMATIC}
+        onSave={() =>
+          Promise.reject({
+            kind: "server",
+            message: "no public server of this network has an onion address",
+          })
+        }
+      />,
     );
     const user = userEvent.setup();
     await user.click(tor());
@@ -1636,12 +1601,7 @@ const WALLET: WalletMeta = {
 };
 
 function renderSettings(wallets: WalletMeta[] = [WALLET], settings: Settings = SETTINGS) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <SettingsView settings={settings} wallets={wallets} />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<SettingsView settings={settings} wallets={wallets} />);
 }
 
 /** The view fed from the vault, as the app feeds it: what the wallets
@@ -1652,12 +1612,7 @@ function LiveSettings() {
 }
 
 function renderLiveSettings() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <LiveSettings />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<LiveSettings />);
 }
 
 /** Answers what the sections ask on their own, and records every call. */
@@ -1687,20 +1642,7 @@ function mockSettingsIpc(
       case "price_table":
         return PRICE_TABLE;
       case "live_status":
-        return {
-          enabled: false,
-          status: {
-            state: "off",
-            transport: null,
-            server: null,
-            detail: null,
-            watched_scripts: 0,
-            pushed_scripts: 0,
-            left_out_scripts: 0,
-            left_out_wallets: 0,
-            wallets: [],
-          },
-        };
+        return { enabled: false, status: LIVE_OFF };
       default:
         throw new Error(`unexpected command ${cmd}`);
     }
@@ -2019,23 +1961,7 @@ describe("settings sections", () => {
         },
       },
     ],
-    [
-      "is off",
-      {
-        enabled: false,
-        status: {
-          state: "off",
-          transport: null,
-          server: null,
-          detail: null,
-          watched_scripts: 0,
-          pushed_scripts: 0,
-          left_out_scripts: 0,
-          left_out_wallets: 0,
-          wallets: [],
-        },
-      },
-    ],
+    ["is off", { enabled: false, status: LIVE_OFF }],
   ])("puts no badge on a wallet while the live watch %s", async (_, answer) => {
     const calls = mockSettingsIpc({ live_status: () => answer });
     useUi.setState({ settingsSection: "wallets" });

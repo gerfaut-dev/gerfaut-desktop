@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreFixtures } from "../../test/core";
+import { renderWithQuery } from "../../test/render";
 import { useUi } from "../../state/store";
 import { AboutSection } from "./AboutSection";
 
@@ -27,13 +27,8 @@ function bridge(answer: () => unknown) {
 }
 
 function renderAbout() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const user = userEvent.setup();
-  render(
-    <QueryClientProvider client={client}>
-      <AboutSection />
-    </QueryClientProvider>,
-  );
+  renderWithQuery(<AboutSection />);
   return user;
 }
 

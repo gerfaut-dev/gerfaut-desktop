@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Check, Clock, Copy } from "lucide-reac
 import { useState, type ReactNode } from "react";
 import type { UtxoInfo } from "../lib/ipc";
 import { MASKED, MASKED_SPOKEN, formatAmount, formatBlocks, truncateMiddle } from "../lib/format";
-import { coinWords, type NamedBranch } from "../lib/policy";
+import { capitalize, coinWords, type NamedBranch } from "../lib/policy";
 import { useFiatValue } from "../components/Amount";
 import { EmptyState } from "../components/EmptyState";
 import { ReusedMark } from "../components/ReusedMark";
@@ -273,7 +273,7 @@ function CoinDelay({ timed, outpoint }: { timed: NamedBranch; outpoint: string }
   const words = coinWords(timed.branch, outpoint);
   if (!words) return null;
   const Glyph = words.glyph === "check" ? Check : Clock;
-  const text = words.text.charAt(0).toUpperCase() + words.text.slice(1);
+  const text = capitalize(words.text);
   return (
     <span
       data-coin-delay

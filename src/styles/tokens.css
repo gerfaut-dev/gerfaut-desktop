@@ -84,10 +84,6 @@
      sidebar and the canvas float on. */
   --color-shell: #0b0f14;
 
-  --spacing-rail: 248px;
-  --spacing-rail-collapsed: 64px;
-  --spacing-context-rail: 320px;
-
   /* Motion: Tailwind's defaults and named utilities read the tokens
      below, so a bare `transition-colors` already moves at `fast` on the
      Gerfaut curve. `duration-fast|base|slow` name the other two. */
@@ -96,7 +92,6 @@
   --transition-duration-slow: var(--motion-slow);
   --default-transition-duration: var(--motion-fast);
   --default-transition-timing-function: var(--motion-ease);
-  --ease-out: var(--motion-ease);
   --animate-spin: spin var(--motion-turn) linear infinite;
   /* Anchored panels (menu, select, tooltip): a fade alone, both ways. */
   --animate-menu-in: fade-in var(--motion-fast) var(--motion-ease) both;
@@ -306,7 +301,6 @@ body {
 
 /* Identifiers stay in mono; figures read better in the UI face. Both
    get tabular figures so columns line up. */
-.font-data,
 [class*="font-data"],
 .tabular {
   font-variant-numeric: tabular-nums;

@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MASKED, UNKNOWN } from "../lib/format";
 import type { TorActivity, TotalBalance } from "../lib/ipc";
 import { useUi } from "../state/store";
+import { renderWithQuery } from "../test/render";
 import { AllWallets, TorRow } from "./SidebarStatus";
 
 /** The rail's status, over a vault that answers what the test says. */
@@ -18,12 +18,7 @@ function mount(
     if (cmd === "tor_activity") return answers.tor;
     return undefined;
   });
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
-  );
+  return renderWithQuery(ui);
 }
 
 const total = (over: Partial<TotalBalance>): TotalBalance => ({

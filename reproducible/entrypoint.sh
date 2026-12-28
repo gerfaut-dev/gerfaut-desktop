@@ -23,7 +23,6 @@ case "$target" in
     linux|windows|macos) ;;
     *) die "usage: entrypoint.sh <fetch|build> <linux|windows|macos>" ;;
 esac
-[ -f "$here/targets/$target.sh" ] || die "no recipe for $target in this revision"
 # Defines target_fetch and target_build.
 # shellcheck source=targets/linux.sh
 . "$here/targets/$target.sh"

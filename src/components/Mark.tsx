@@ -6,7 +6,6 @@ export function Mark({ className }: { className?: string }) {
   return (
     <svg
       viewBox="-8 -6 711 587"
-      role="img"
       aria-hidden
       className={className}
       fill="currentColor"

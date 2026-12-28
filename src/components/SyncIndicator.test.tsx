@@ -4,6 +4,7 @@ import type { SyncStamp } from "../lib/ipc";
 import type { WalletSyncStatus } from "../lib/syncState";
 import { useUi } from "../state/store";
 import { line } from "../test/text";
+import { setVisibility } from "../test/visibility";
 import { SyncIndicator } from "./SyncIndicator";
 
 const NOW_MS = 1_755_100_000_000;
@@ -13,14 +14,6 @@ const SYNCING: WalletSyncStatus = { state: "syncing", failure: null };
 
 function stamp(secondsAgo: number): SyncStamp {
   return { at: NOW_MS / 1000 - secondsAgo, tip_height: 200_000, backend: "mempool.space" };
-}
-
-/** The window as the system reports it, told the way a browser tells. */
-function setVisibility(state: DocumentVisibilityState) {
-  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
-  act(() => {
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
 }
 
 beforeEach(() => {

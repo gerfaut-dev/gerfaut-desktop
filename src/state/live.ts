@@ -28,8 +28,6 @@ export const LIVE_WALLET_SYNCED = "live://wallet-synced";
 export const LIVE_SYNC_FAILED = "live://sync-failed";
 export const LIVE_STATUS = "live://status";
 
-export const liveStatusKey = keys.liveStatus;
-
 function walletIdOf(payload: unknown): string | null {
   if (typeof payload !== "object" || payload === null) return null;
   const id = (payload as { wallet_id?: unknown }).wallet_id;
@@ -75,7 +73,7 @@ export function useLiveEvents(enabled: boolean): void {
       if (id === null || typeof message !== "string") return;
       hearSync(id, failureMessage({ kind, message }));
     });
-    on(LIVE_STATUS, () => void client.invalidateQueries({ queryKey: liveStatusKey }));
+    on(LIVE_STATUS, () => void client.invalidateQueries({ queryKey: keys.liveStatus }));
     return () => {
       live = false;
       for (const stop of stops) quietly(stop);
@@ -90,7 +88,7 @@ export function useLiveEvents(enabled: boolean): void {
     while the window slept. */
 export function useLiveStatus() {
   return useQuery({
-    queryKey: liveStatusKey,
+    queryKey: keys.liveStatus,
     queryFn: ipc.liveStatus,
     refetchInterval: 30_000,
   });

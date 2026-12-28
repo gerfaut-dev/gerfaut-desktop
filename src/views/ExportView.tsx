@@ -54,7 +54,7 @@ function rangeProblem(fromDay: string, toDay: string): string | null {
 }
 
 /** Mirror of `gerfaut_core::export::passes`, for the live row count. */
-export function matchesExport(tx: TxSummary, options: ExportOptions): boolean {
+function matchesExport(tx: TxSummary, options: ExportOptions): boolean {
   if (options.direction === "incoming" && tx.net_sats < 0) return false;
   if (options.direction === "outgoing" && tx.net_sats >= 0) return false;
   const bounded = options.from !== null || options.to !== null;

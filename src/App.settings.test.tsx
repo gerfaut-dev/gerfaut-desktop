@@ -1,5 +1,4 @@
 import { QueryClient, onlineManager } from "@tanstack/react-query";
-import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +18,6 @@ import {
   NO_REUSE,
   openSettings,
   PRICE_HISTORY,
-  receiveEntries,
   renderApp,
   resetApp,
   SETTINGS,
@@ -623,32 +621,7 @@ describe("restoring a backup", () => {
 
 describe("tor", () => {
   it("says which Tor a build carries, and refuses the one it does not", async () => {
-    mockIPC((cmd) => {
-      switch (cmd) {
-        case "get_settings":
-          return SETTINGS;
-        case "list_wallets":
-          return [WALLET];
-        case "tor_status":
-          return TOR_STATUS;
-        case "wallet_snapshot":
-          return SNAPSHOT;
-        case "utxos":
-          return [];
-        case "receive_addresses":
-          return receiveEntries(0);
-        case "fetch_price_history":
-          return PRICE_HISTORY;
-        case "price_table":
-          return PRICE_TABLE;
-        case "set_app_pref":
-          return undefined;
-        case "sync_all":
-          return { reports: [], failures: [] };
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
-    });
+    walletIpc({ tor_status: () => TOR_STATUS });
     renderApp();
     const user = userEvent.setup();
     // The sidebar only exists once the vault and its wallets are in.
@@ -667,34 +640,12 @@ describe("tor", () => {
 
   it("stores the mode the user picks", async () => {
     let sent: unknown = null;
-    mockIPC((cmd, args) => {
-      switch (cmd) {
-        case "get_settings":
-          return SETTINGS;
-        case "list_wallets":
-          return [WALLET];
-        case "tor_status":
-          return { ...TOR_STATUS, embedded_available: true };
-        case "set_tor_settings":
-          sent = args;
-          return undefined;
-        case "wallet_snapshot":
-          return SNAPSHOT;
-        case "utxos":
-          return [];
-        case "receive_addresses":
-          return receiveEntries(0);
-        case "fetch_price_history":
-          return PRICE_HISTORY;
-        case "price_table":
-          return PRICE_TABLE;
-        case "set_app_pref":
-          return undefined;
-        case "sync_all":
-          return { reports: [], failures: [] };
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
+    walletIpc({
+      tor_status: () => ({ ...TOR_STATUS, embedded_available: true }),
+      set_tor_settings: (args) => {
+        sent = args;
+        return undefined;
+      },
     });
     renderApp();
     const user = userEvent.setup();
@@ -709,39 +660,15 @@ describe("tor", () => {
   });
 
   it("reads the built-in Tor's start in steps of ten", async () => {
-    mockIPC((cmd) => {
-      switch (cmd) {
-        case "get_settings":
-          return SETTINGS;
-        case "list_wallets":
-          return [WALLET];
-        case "tor_status":
-          return {
-            ...TOR_STATUS,
-            embedded_available: true,
-            running: true,
-            bootstrap_percent: 35,
-          };
-        case "tor_connect":
-          // Still starting: the answer never comes within the test.
-          return new Promise(() => undefined);
-        case "wallet_snapshot":
-          return SNAPSHOT;
-        case "utxos":
-          return [];
-        case "receive_addresses":
-          return receiveEntries(0);
-        case "fetch_price_history":
-          return PRICE_HISTORY;
-        case "price_table":
-          return PRICE_TABLE;
-        case "set_app_pref":
-          return undefined;
-        case "sync_all":
-          return { reports: [], failures: [] };
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
+    walletIpc({
+      tor_status: () => ({
+        ...TOR_STATUS,
+        embedded_available: true,
+        running: true,
+        bootstrap_percent: 35,
+      }),
+      // Still starting: the answer never comes within the test.
+      tor_connect: () => new Promise(() => undefined),
     });
     renderApp();
     const user = userEvent.setup();

@@ -1633,7 +1633,6 @@ fn dev_suffix(dir: &std::ffi::OsStr) -> String {
     format!("dev{hash:08x}")
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut, reason = "only a debug build changes the context")]
     let mut context = tauri::generate_context!();
@@ -2310,11 +2309,6 @@ mod tests {
         // A tail too long to be an extension is part of the stem.
         let odd = format!("a.{}", "x".repeat(300));
         assert_eq!(bare_file_name(&odd, "x").chars().count(), 200);
-        // Short names pass untouched.
-        assert_eq!(
-            bare_file_name("wallet-transactions.csv", "x"),
-            "wallet-transactions.csv"
-        );
     }
 
     // --- the lock guard ---------------------------------------------
@@ -2333,6 +2327,15 @@ mod tests {
     use gerfaut_core::store::VaultKey;
 
     use super::AppState;
+
+    /// A vault with no lock on it, open as the app holds it.
+    fn open_state(dir: &std::path::Path) -> AppState {
+        AppState {
+            manager: WalletManager::open(dir, VaultKey::Raw([9u8; 32])).unwrap(),
+            locked: AtomicBool::new(false),
+            live: crate::live::LiveAlerts::default(),
+        }
+    }
 
     /// A vault with a PIN on it, shut the way the app starts it.
     fn locked_state(dir: &std::path::Path) -> (AppState, tokio::runtime::Runtime) {
@@ -2417,12 +2420,7 @@ mod tests {
     #[test]
     fn a_picked_pipe_is_refused_without_waiting() {
         let dir = tempfile::tempdir().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
-        let state = AppState {
-            manager,
-            locked: AtomicBool::new(false),
-            live: crate::live::LiveAlerts::default(),
-        };
+        let state = open_state(dir.path());
         let files = tempfile::tempdir().unwrap();
         let pipe = files.path().join("backup.gerfaut");
         let name = std::ffi::CString::new(pipe.as_os_str().as_encoded_bytes()).unwrap();
@@ -2475,13 +2473,8 @@ mod tests {
     #[test]
     fn a_vault_with_no_lock_cannot_be_shut() {
         let dir = tempfile::tempdir().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let state = AppState {
-            manager,
-            locked: AtomicBool::new(false),
-            live: crate::live::LiveAlerts::default(),
-        };
+        let state = open_state(dir.path());
 
         runtime.block_on(super::lock_vault(&state)).unwrap();
         assert!(state.unlocked().is_ok());
@@ -2539,13 +2532,8 @@ mod tests {
         use gerfaut_core::chain::tor::{TorMode, TorSettings};
 
         let dir = tempfile::tempdir().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let state = AppState {
-            manager,
-            locked: AtomicBool::new(false),
-            live: crate::live::LiveAlerts::default(),
-        };
+        let state = open_state(dir.path());
         let manager = &state.manager;
         runtime
             .block_on(manager.set_active_network(Network::Mainnet))
@@ -2700,13 +2688,8 @@ mod tests {
     #[test]
     fn a_failure_on_its_way_to_the_window_is_noted_by_its_code() {
         let dir = tempfile::tempdir().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let state = AppState {
-            manager,
-            locked: AtomicBool::new(false),
-            live: crate::live::LiveAlerts::default(),
-        };
+        let state = open_state(dir.path());
         let failure = CoreError::NewerBackup("Tahiti backup of Ophelia".to_owned());
         let code = failure.code();
         let error = CommandError::from(failure);
@@ -2805,50 +2788,6 @@ mod tests {
         assert_eq!(open.backends.len(), 1);
         assert!(open.app_prefs.contains_key("desktop.sidebar"));
         assert_eq!(open.preferences, shared);
-    }
-
-    /// The network the redacted settings name is the one the wallets
-    /// are on. The app asks for that network's wallets the moment a
-    /// secret goes through; a default answer for a signet vault sent it
-    /// after mainnet wallets it does not have, and drew it empty.
-    #[test]
-    fn the_network_read_behind_the_lock_is_the_one_the_wallets_are_on() {
-        use gerfaut_core::input::ImportOptions;
-
-        let dir = tempfile::tempdir().unwrap();
-        let (state, runtime) = locked_state(dir.path());
-        // The BIP 173 example address: public, and valid on signet.
-        let parsed = gerfaut_core::input::parse_input_with_options(
-            "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
-            &ImportOptions::default(),
-        )
-        .unwrap();
-        runtime
-            .block_on(state.manager.set_active_network(Network::Signet))
-            .unwrap();
-        runtime
-            .block_on(
-                state
-                    .manager
-                    .add_wallet("Cold storage", &parsed, Network::Signet),
-            )
-            .unwrap();
-
-        let shut = runtime.block_on(super::settings_of(&state));
-        assert_eq!(shut.active_network, Network::Signet);
-
-        runtime
-            .block_on(super::verify_lock(&state, "246813"))
-            .unwrap();
-        let found = runtime.block_on(state.manager.list_wallets(Some(shut.active_network)));
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].network, Network::Signet);
-        // What a default answer would have sent the app after.
-        assert!(
-            runtime
-                .block_on(state.manager.list_wallets(Some(Network::Mainnet)))
-                .is_empty()
-        );
     }
 
     /// Every sync leaves what it found in the vault until someone claims

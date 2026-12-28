@@ -1,11 +1,12 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { encode } from "uqr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ParsedInput, QrProgress, RecognizedKind } from "../lib/ipc";
 import { useUi } from "../state/store";
+import { fakeCamera } from "../test/camera";
+import { renderWithQuery } from "../test/render";
 import { AddWalletModal } from "./AddWalletModal";
 
 // Unlike the other scanner tests, nothing stands in for the decoder
@@ -48,33 +49,8 @@ function cameraFrame(text: string): Uint8ClampedArray {
 
 /** The camera, showing `text` as a QR code on every frame. */
 function pointCameraAt(text: string) {
-  const pixels = cameraFrame(text);
-  Object.defineProperty(navigator, "mediaDevices", {
-    configurable: true,
-    value: {
-      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }),
-    },
-  });
-  Object.defineProperty(HTMLMediaElement.prototype, "play", {
-    configurable: true,
-    value: vi.fn().mockResolvedValue(undefined),
-  });
-  Object.defineProperty(HTMLMediaElement.prototype, "readyState", {
-    configurable: true,
-    get: () => 4,
-  });
-  Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
-    configurable: true,
-    get: () => WIDTH,
-  });
-  Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", {
-    configurable: true,
-    get: () => HEIGHT,
-  });
-  HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
-    drawImage: vi.fn(),
-    getImageData: vi.fn(() => ({ data: pixels, width: WIDTH, height: HEIGHT })),
-  }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  const size = { width: WIDTH, height: HEIGHT };
+  fakeCamera({ data: cameraFrame(text), ...size }, size);
   // Frames 200 ms apart, past the scanner's decode throttle.
   let now = 0;
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
@@ -162,12 +138,7 @@ describe("AddWalletModal, a descriptor scanned from a plain QR code", () => {
       }
     });
     useUi.setState({ addWalletOpen: true });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <AddWalletModal activeNetwork="mainnet" />
-      </QueryClientProvider>,
-    );
+    renderWithQuery(<AddWalletModal activeNetwork="mainnet" />);
     const user = userEvent.setup();
 
     fireEvent.change(screen.getByLabelText(/descriptor, extended public key/i), {

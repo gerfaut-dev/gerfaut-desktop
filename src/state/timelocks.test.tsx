@@ -1,9 +1,8 @@
 // The timelock alerts across the views that show them: the switcher, the
 // rows of Settings › Wallets and the Policy page.
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +10,7 @@ import { formatDate } from "../lib/format";
 import type { MutedUntil, PolicySnapshot, TimelockAlert, WalletMeta } from "../lib/ipc";
 import { Sidebar } from "../shell/Sidebar";
 import { coreCase } from "../test/core";
+import { renderWithQuery } from "../test/render";
 import { PolicyView } from "../views/PolicyView";
 import { WalletsSection } from "../views/settings/WalletsSection";
 import { useWallets } from "./queries";
@@ -74,9 +74,7 @@ function mockCore(alerts: TimelockAlert[]): Core {
 }
 
 function renderIn(children: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}>{children}</QueryClientProvider>);
-  return client;
+  return renderWithQuery(children).client;
 }
 
 function Rail({ active = "a" }: { active?: string }) {

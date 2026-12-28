@@ -1,6 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
@@ -15,6 +14,7 @@ import { keys, useSettings, useWallets } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { coreCase } from "../../test/core";
 import { PREFERENCES } from "../../test/fixtures";
+import { renderWithQuery } from "../../test/render";
 import { TimelockAlertsCard } from "./TimelockAlertsCard";
 
 const SETTINGS: Settings = {
@@ -102,12 +102,7 @@ function Page() {
 }
 
 async function renderCard() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Page />
-    </QueryClientProvider>,
-  );
+  const { client } = renderWithQuery(<Page />);
   await screen.findByRole("heading", { name: "Timelock alerts" });
   return client;
 }

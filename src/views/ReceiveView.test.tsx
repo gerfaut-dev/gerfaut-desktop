@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { SyncStamp } from "../lib/ipc";
+import { renderWithQuery } from "../test/render";
 import { ReceiveView } from "./ReceiveView";
 
 const STAMP: SyncStamp = { at: 1_755_000_000, tip_height: 100, backend: "mempool.space" };
@@ -19,12 +19,7 @@ function mount(last_sync: SyncStamp | null, kind = "descriptors", addresses = 2)
     if (cmd === "address_list") return new Promise(() => {});
     return undefined;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ReceiveView walletId="w-1" />
-    </QueryClientProvider>,
-  );
+  renderWithQuery(<ReceiveView walletId="w-1" />);
 }
 
 const NOT_SYNCED = /This wallet has not synced yet, so this address may already have been used/;

@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BranchTone, PolicyKey, PolicySnapshot, WalletMeta, WalletSnapshot } from "./lib/ipc";
 import { useUi } from "./state/store";
+import { LIVE_OFF } from "./test/fixtures";
 import { line } from "./test/text";
 import { sentence } from "./lib/sentence";
 import {
-  LIVE_OFF,
   openSettings,
   POLICY_AT,
   PRICE_HISTORY,
@@ -65,18 +65,7 @@ const LIANA_POLICY: PolicySnapshot = {
   policy: "or(pk(Key A),and(pk(Key B),older(52560)))",
   keys: [KEY_A, KEY_B],
   branches: [
-    {
-      id: "b0",
-      role: "primary",
-      label: "Primary",
-      summary: "Key A",
-      condition: { kind: "key", key_id: "k0" },
-      timelocks: [],
-      state: { kind: "spendable_now" },
-      spendable_now: true,
-      tone: "confirmed",
-      coins: [],
-    },
+    SINGLE_KEY_POLICY.branches[0],
     {
       id: "b1",
       role: "recovery",
@@ -155,18 +144,7 @@ const ANY_KEY_POLICY: PolicySnapshot = {
   policy: "or(pk(Key A),pk(Key B))",
   keys: [KEY_A, KEY_B],
   branches: [
-    {
-      id: "b0",
-      role: "primary",
-      label: "Primary",
-      summary: "Key A",
-      condition: { kind: "key", key_id: "k0" },
-      timelocks: [],
-      state: { kind: "spendable_now" },
-      spendable_now: true,
-      tone: "confirmed",
-      coins: [],
-    },
+    SINGLE_KEY_POLICY.branches[0],
     {
       id: "b1",
       role: "primary",

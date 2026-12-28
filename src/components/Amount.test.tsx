@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Balance } from "./Amount";
 import { formatFiat } from "../lib/format";
 import { useUi } from "../state/store";
 import { PRICE_TABLE, fresh } from "../test/fixtures";
+import { renderWithQuery } from "../test/render";
 
 const RATE = 100_000;
 const SATS = 150_000;
@@ -19,12 +19,7 @@ function mount() {
     }
     return undefined;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <Balance sats={SATS} />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<Balance sats={SATS} />);
 }
 
 const fiatText = formatFiat(SATS, RATE, "eur", "mainnet");

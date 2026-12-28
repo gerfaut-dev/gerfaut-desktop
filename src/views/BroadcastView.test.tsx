@@ -14,6 +14,7 @@ import { useLock } from "../state/lock";
 import { useUi } from "../state/store";
 import { formatFiat } from "../lib/format";
 import { fresh } from "../test/fixtures";
+import { renderWithQuery } from "../test/render";
 
 vi.mock("../lib/links", () => ({ openLink: vi.fn() }));
 
@@ -144,12 +145,11 @@ function mount(
     if (cmd === "fetch_price") return fresh({ rate: RATE, currency: "eur", at: 0, source: "coingecko" });
     return undefined;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
+  renderWithQuery(
+    <>
       <BroadcastView network="signet" />
       {beside}
-    </QueryClientProvider>,
+    </>,
   );
   return userEvent.setup();
 }
