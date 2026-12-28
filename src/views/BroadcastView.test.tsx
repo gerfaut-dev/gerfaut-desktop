@@ -569,6 +569,35 @@ describe("BroadcastView", () => {
     expect(alert).not.toHaveTextContent(/descriptor|saved/);
   });
 
+  /** A key pasted here by mistake is refused, then erased: the page,
+      still open, keeps nothing of it. */
+  it("keeps no refused key once the field is empty", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "recent_broadcasts") return [];
+      if (cmd === "preview_transaction") {
+        throw { kind: "private_material", message: "input contains private key material" };
+      }
+      return undefined;
+    });
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <BroadcastView network="signet" />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    const field = screen.getByLabelText("Signed transaction");
+    await user.type(field, "not a real key");
+    await user.click(screen.getByRole("button", { name: "Preview" }));
+    await screen.findByText(/This holds a private key/);
+
+    await user.clear(field);
+    await waitFor(() => {
+      const held = client.getMutationCache().getAll().map((mutation) => mutation.state);
+      expect(JSON.stringify(held)).not.toContain("not a real key");
+    });
+  });
+
   /** The error answered what was typed; typing again answers it. It
       goes at the first keystroke, and the hint comes back in the slot
       it held, so Preview stays where it was. */

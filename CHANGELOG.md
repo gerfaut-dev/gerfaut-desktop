@@ -75,6 +75,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Pressing Enter twice on the name of a new wallet adds it once. The next "Add a wallet" used to open on "already watched".
 - Closing "Export a backup" while it is being created drops that backup for good. Opened again quickly, the window could offer it, sealed with the previous password.
 - Gerfaut forgets the password of a backup when you close "Restore a backup", and the PIN or password of the app lock when you close its dialog. They used to stay in memory for a few minutes, or until you left the page.
+- Gerfaut keeps nothing of a private key or seed pasted in Broadcast by mistake. It was refused, but stayed in memory until you left the page, and a few minutes after.
 
 ### Security
 

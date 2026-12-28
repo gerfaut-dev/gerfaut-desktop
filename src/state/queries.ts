@@ -559,14 +559,6 @@ export function usePriceHistory(range: PriceRange, enabled: boolean) {
   });
 }
 
-/** Decodes a pasted, imported or scanned transaction into its preview. */
-export function usePreviewTransaction() {
-  return useMutation({
-    mutationFn: (args: { input: string; network: Network }) =>
-      ipc.previewTransaction(args.input, args.network),
-  });
-}
-
 /** Sends a ready transaction through the configured backend. The vault
     keeps what the network took, so the list of past broadcasts is read
     again. */
