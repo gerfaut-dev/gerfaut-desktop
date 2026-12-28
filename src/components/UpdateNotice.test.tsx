@@ -7,7 +7,7 @@ import App from "../App";
 import type { Settings, UpdateStatus } from "../lib/ipc";
 import { useLock } from "../state/lock";
 import { useUi } from "../state/store";
-import { RELEASES_URL, useUpdate } from "../state/update";
+import { CANDIDATE_URL, RELEASES_URL, useUpdate } from "../state/update";
 import { PREFERENCES } from "../test/fixtures";
 import { APP_VERSION } from "../views/settings/AboutSection";
 
@@ -37,8 +37,12 @@ interface Core {
   /** A session asks the site: the core found a check due. */
   due: boolean;
   automatic: boolean;
+  /** Release candidates are offered too. */
+  candidates: boolean;
   /** The newer release known. */
   available: string | null;
+  /** The release candidate known, newer than that release. */
+  candidate: string | null;
   /** The release the notice was closed on. */
   dismissed: string | null;
   torUnavailable: boolean;
@@ -54,10 +58,14 @@ interface Core {
 }
 
 function statusOf(core: Core): UpdateStatus {
+  const isCandidate = core.candidates && core.candidate !== null;
+  const available = isCandidate ? core.candidate : core.available;
   return {
     automatic: core.automatic,
-    announce: core.available !== null && core.available !== core.dismissed ? core.available : null,
-    available: core.available,
+    candidates: core.candidates,
+    announce: available !== core.dismissed ? available : null,
+    available,
+    is_candidate: isCandidate,
     tor_unavailable: core.torUnavailable,
   };
 }
@@ -73,7 +81,9 @@ function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
     finds: "0.2.0",
     due: true,
     automatic: true,
+    candidates: false,
     available: null,
+    candidate: null,
     dismissed: null,
     torUnavailable: false,
     sessions: 0,
@@ -128,7 +138,7 @@ function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
           return Promise.reject({ kind: "sync", message: "releases: error sending request" });
         }
         // The answer is on screen: the core counts it as seen.
-        core.dismissed = core.available;
+        core.dismissed = statusOf(core).available;
         return statusOf(core);
       }
       case "dismiss_update":
@@ -138,6 +148,10 @@ function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
       case "set_update_automatic":
         if (core.locked) return Promise.reject(LOCKED);
         core.automatic = Boolean(payload.automatic);
+        return undefined;
+      case "set_update_candidates":
+        if (core.locked) return Promise.reject(LOCKED);
+        core.candidates = Boolean(payload.candidates);
         return undefined;
       default:
         throw new Error(`unexpected command ${cmd}`);
@@ -352,6 +366,72 @@ describe("the update notice", () => {
     expect(
       screen.queryByText("Tor is not available, so the check was not sent."),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("release candidates", () => {
+  const candidates = () => screen.findByRole("switch", { name: "Include release candidates" });
+
+  async function openAbout(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "About" }));
+  }
+
+  it("are off until asked for, and asking sends nothing to the site", async () => {
+    const core = mockCore({ finds: null, due: false, candidate: "0.2.0-rc.1" });
+    renderApp();
+    const user = userEvent.setup();
+    await settled(core);
+    expect(notice()).not.toBeInTheDocument();
+
+    await openAbout(user);
+    expect(await candidates()).not.toBeChecked();
+    expect(screen.queryByText(/0\.2\.0-rc\.1/)).not.toBeInTheDocument();
+
+    await user.click(await candidates());
+    expect(await candidates()).toBeChecked();
+    expect(
+      await screen.findByText("Gerfaut 0.2.0-rc.1 is available. Release candidate, for testing."),
+    ).toBeInTheDocument();
+    expect(core.candidates).toBe(true);
+    expect(core.checks).toBe(0);
+    expect(core.sessions).toBe(1);
+  });
+
+  it("are named as such, and downloaded from their own address", async () => {
+    const core = mockCore({ due: false, candidates: true, candidate: "0.2.0-rc.1" });
+    renderApp();
+    const user = userEvent.setup();
+
+    const region = await findNotice();
+    expect(within(region).getByRole("status")).toHaveTextContent(
+      `Gerfaut 0.2.0-rc.1 is availableRelease candidate, for testing. You are running ${APP_VERSION}.`,
+    );
+    await user.click(within(region).getByRole("button", { name: "See the update" }));
+    await user.click(await screen.findByRole("button", { name: "Get 0.2.0-rc.1" }));
+    expect(openLink.mock.calls).toEqual([[CANDIDATE_URL]]);
+    expect(core.dismissed).toBe("0.2.0-rc.1");
+  });
+
+  it("leave the screen when they are turned off, and the release takes their place", async () => {
+    mockCore({
+      due: false,
+      candidates: true,
+      candidate: "0.3.0-rc.1",
+      available: "0.2.0",
+    });
+    renderApp();
+    const user = userEvent.setup();
+    await openAbout(user);
+    expect(await screen.findByRole("button", { name: "Get 0.3.0-rc.1" })).toBeInTheDocument();
+
+    await user.click(await candidates());
+    await user.click(await screen.findByRole("button", { name: "Get 0.2.0" }));
+    expect(openLink.mock.calls).toEqual([[RELEASES_URL]]);
+    expect(screen.queryByText(/Release candidate, for testing/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "General" }));
+    expect(await findNotice()).toHaveTextContent("Gerfaut 0.2.0 is available");
   });
 });
 

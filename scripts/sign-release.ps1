@@ -19,7 +19,7 @@ $ErrorActionPreference = "Stop"
 $repo = "gerfaut-wallet/gerfaut-desktop"
 . (Join-Path $PSScriptRoot "release-checks.ps1")
 
-if ($Tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "not a release tag: $Tag" }
+if ($Tag -notmatch '^v(\d+\.\d+\.\d+(-rc\.[1-9]\d*)?)$') { throw "not a release tag: $Tag" }
 $version = $Matches[1]
 foreach ($tool in "gh", "git") {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool not found - install it first" }

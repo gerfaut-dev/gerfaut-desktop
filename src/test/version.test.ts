@@ -31,7 +31,7 @@ const cargoVersion = (toml: string) => /^version = "(.+)"$/m.exec(toml)?.[1];
 describe("version", () => {
   it("reads the same in every file that carries it", () => {
     const npm = current();
-    expect(npm).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(npm).toMatch(/^\d+\.\d+\.\d+(-rc\.[1-9]\d*)?$/);
     expect(cargoVersion(read("Cargo.toml"))).toBe(npm);
     expect((JSON.parse(read("tauri.conf.json")) as { version: string }).version).toBe(npm);
     expect(/APP_VERSION = "(.+)"/.exec(read("AboutSection.tsx"))?.[1]).toBe(npm);
@@ -39,13 +39,14 @@ describe("version", () => {
 
   /* A version is in the changelog once it ships. Until then its notes
      are the [Unreleased] section, and it is newer than every release the
-     changelog lists, so a version left behind a release still fails. */
+     changelog lists, so a version left behind a release still fails. A
+     release candidate stands for the version it prepares. */
   it("is a version the changelog has an entry for, or the next one", () => {
     const changelog = read("CHANGELOG.md");
     const headings = [...changelog.matchAll(/^## \[(\d+\.\d+\.\d+)]/gm)].map((m) => m[1]);
     if (headings.includes(current())) return;
     expect(changelog).toMatch(/^## \[Unreleased]$/m);
-    const parts = (version: string) => version.split(".").map(Number);
+    const parts = (version: string) => version.replace(/-.*/, "").split(".").map(Number);
     const older = (a: string, b: string) => {
       const [x, y] = [parts(a), parts(b)];
       const at = x.findIndex((n, i) => n !== y[i]);

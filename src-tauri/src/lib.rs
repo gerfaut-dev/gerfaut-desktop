@@ -1122,6 +1122,17 @@ async fn set_update_automatic(
     Ok(state.manager.set_update_automatic(automatic).await?)
 }
 
+/// Offers release candidates too, or releases only. Asks the site
+/// nothing: what the last check read says which one to offer.
+#[tauri::command]
+async fn set_update_candidates(
+    state: tauri::State<'_, AppState>,
+    candidates: bool,
+) -> CommandResult<()> {
+    state.unlocked()?;
+    Ok(state.manager.set_update_candidates(candidates).await?)
+}
+
 // --- tor ---------------------------------------------------------------
 
 /// Where Tor stands for `.onion` backends: the mode, the route in use,
@@ -1733,6 +1744,7 @@ pub fn run() {
             update_session,
             dismiss_update,
             set_update_automatic,
+            set_update_candidates,
             app_lock,
             set_app_lock,
             clear_app_lock,

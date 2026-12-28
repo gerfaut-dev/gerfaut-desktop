@@ -2,9 +2,9 @@
 //!
 //! The window names the page and this side opens it, or refuses: it
 //! opens the explorer page of a transaction, the download page, the
-//! issues page, the privacy policy and the page a price source's credit
-//! links to, and no
-//! other address, whatever a page gone wrong asks for. The address
+//! page of the release candidate, the issues page, the privacy policy
+//! and the page a price source's credit links to, and no other address,
+//! whatever a page gone wrong asks for. The address
 //! reaches the opener as one argument, never through a shell.
 //!
 //! In an AppImage, the opener is `xdg-open`, started outside the
@@ -25,6 +25,9 @@ use crate::{CommandError, CommandResult};
 /// The download page of the site: the update notice and Settings ›
 /// About send there.
 const RELEASES: &str = "https://gerfaut-wallet.com/download";
+/// Where a release candidate is downloaded, behind the same button: the
+/// site sends it on to the one being tested, or to the download page.
+const CANDIDATE: &str = "https://gerfaut-wallet.com/candidate/desktop";
 /// Where a problem with the desktop app is reported, behind "Report a
 /// problem": the site sends it on to the issues of this repository.
 const ISSUES: &str = "https://gerfaut-wallet.com/issues/desktop";
@@ -42,6 +45,7 @@ const EXPLORER_TX: [&str; 3] = [
 /// as the app writes it. A credit's page is the one the core gives.
 pub(crate) fn allowed(url: &str) -> bool {
     url == RELEASES
+        || url == CANDIDATE
         || url == ISSUES
         || url == PRIVACY
         || EXPLORER_TX
@@ -234,6 +238,7 @@ mod tests {
             format!("https://mempool.space/signet/tx/{TXID}"),
             format!("https://mempool.space/testnet4/tx/{TXID}"),
             RELEASES.to_owned(),
+            CANDIDATE.to_owned(),
             ISSUES.to_owned(),
             PRIVACY.to_owned(),
         ]
@@ -273,6 +278,15 @@ mod tests {
             "https://gerfaut-wallet.com/download?evil",
             "https://gerfaut-wallet.com/download#evil",
             "http://gerfaut-wallet.com/download",
+            "https://gerfaut-wallet.com/candidate",
+            "https://gerfaut-wallet.com/candidate/android",
+            "https://gerfaut-wallet.com/candidate/desktop/",
+            "https://gerfaut-wallet.com/candidate/desktop/evil",
+            "https://gerfaut-wallet.com/candidate/desktop?evil",
+            "https://gerfaut-wallet.com/candidate/desktop#evil",
+            "http://gerfaut-wallet.com/candidate/desktop",
+            "https://gerfaut-wallet.com.evil.example/candidate/desktop",
+            "https://github.com/gerfaut-wallet/gerfaut-desktop/releases/tag/v0.2.0-rc.1",
             "https://github.com/gerfaut-dev/gerfaut-desktop/issues",
             "https://github.com/gerfaut-dev/gerfaut-desktop/issues/new",
             "https://github.com/gerfaut-dev/gerfaut-desktop/issues?q=evil",

@@ -67,10 +67,18 @@ target_build() {
     check_binary "$APP/src-tauri/target/release/gerfaut-desktop"
 
     log "bundling"
-    (cd "$APP" && npm run tauri -- bundle --ci --bundles deb,rpm,appimage)
+    if [[ "$version" == *-rc.* ]]; then
+        (cd "$APP" && npm run tauri -- bundle --ci --bundles deb,appimage)
+        bundle_candidate_rpm "$bundle" "$version"
+    else
+        (cd "$APP" && npm run tauri -- bundle --ci --bundles deb,rpm,appimage)
+    fi
 
     canonical_deb "$bundle/deb/Gerfaut_${version}_amd64.deb" "$OUT/Gerfaut_${version}_amd64.deb"
     canonical_rpm "$bundle/rpm/Gerfaut-${version}-1.x86_64.rpm" "$OUT/Gerfaut-${version}-1.x86_64.rpm"
+    if [[ "$version" == *-rc.* ]]; then
+        check_candidate_numbers "$version" "$OUT/Gerfaut_${version}_amd64.deb" "$OUT/Gerfaut-${version}-1.x86_64.rpm"
+    fi
     rewrite_appimage "$bundle/appimage/Gerfaut_${version}_amd64.AppImage"
     canonical_appimage "$bundle/appimage/Gerfaut_${version}_amd64.AppImage" "$OUT/Gerfaut_${version}_amd64.AppImage"
 }
@@ -117,10 +125,16 @@ check_binary() {
 # with SOURCE_DATE_EPOCH as the only date, members sorted by name, owned
 # by root. gzip for both members, as Tauri does: the default of this
 # dpkg would be zstd, which older releases of Debian cannot open.
+#
+# A release candidate gets a tilde in the version the package carries:
+# dpkg puts 0.2.0-rc.1 after 0.2.0, so the release would be refused as a
+# downgrade by whoever tested it, and 0.2.0~rc.1 before. The file name
+# keeps the version as it is written everywhere else.
 canonical_deb() {
     local from="$1" to="$2" tree="$WORK/deb-tree"
     rm -rf "$tree"
     dpkg-deb --raw-extract "$from" "$tree"
+    sed -i '/^Version: /s/-rc\./~rc./' "$tree/DEBIAN/control"
     # The order of the lines means nothing to dpkg and follows the same
     # file walk, so it is fixed too.
     sort -k2 "$tree/DEBIAN/md5sums" > "$tree/DEBIAN/md5sums.sorted"
@@ -129,6 +143,29 @@ canonical_deb() {
     find "$tree" -exec touch --no-dereference --date="@$SOURCE_DATE_EPOCH" {} +
     dpkg-deb --root-owner-group --uniform-compression -Zgzip --build "$tree" "$to" > /dev/null
     rm -rf "$tree"
+}
+
+# rpm allows no hyphen in a version, and the bundler stops on one, so a
+# release candidate carries its number in the release field, the way rpm
+# distributions number what comes before a release: 0.2.0-0.rc.1 is older
+# than 0.2.0-1. The file takes the name the others follow.
+bundle_candidate_rpm() {
+    local bundle="$1" version="$2" base candidate
+    base="${version%%-rc.*}"
+    candidate="0.rc.${version##*-rc.}"
+    (cd "$APP" && npm run tauri -- bundle --ci --bundles rpm --config \
+        "{\"version\":\"$base\",\"bundle\":{\"linux\":{\"rpm\":{\"release\":\"$candidate\"}}}}")
+    mv "$bundle/rpm/Gerfaut-$base-$candidate.x86_64.rpm" "$bundle/rpm/Gerfaut-$version-1.x86_64.rpm"
+}
+
+# The numbers dpkg and rpm will read. A wrong one shows only once the
+# release is out, when whoever tested the candidate cannot install it.
+check_candidate_numbers() {
+    local base="${1%%-rc.*}" number="${1##*-rc.}" deb rpm
+    deb="$(dpkg-deb --field "$2" Version)"
+    [ "$deb" = "$base~rc.$number" ] || die "the .deb carries $deb, which does not come before $base"
+    rpm="$(rpm -qp --queryformat '%{VERSION}-%{RELEASE}' "$3")"
+    [ "$rpm" = "$base-0.rc.$number" ] || die "the .rpm carries $rpm, which does not come before $base-1"
 }
 
 canonical_rpm() {

@@ -1210,10 +1210,14 @@ export interface Diagnostic {
 export interface UpdateStatus {
   /** The daily check is on. */
   automatic: boolean;
+  /** Release candidates are offered too. */
+  candidates: boolean;
   /** The release the notice announces; null when it has nothing to say. */
   announce: string | null;
   /** The newer release known, closed or not: what About offers. */
   available: string | null;
+  /** The version offered is a release candidate. */
+  is_candidate: boolean;
   /** The last check that was to go out did not: Tor is needed and could
       not be had. */
   tor_unavailable: boolean;
@@ -1588,6 +1592,9 @@ export const ipc = {
   checkUpdate: () => invoke<UpdateStatus>("check_update"),
   dismissUpdate: (version: string) => invoke<void>("dismiss_update", { version }),
   setUpdateAutomatic: (automatic: boolean) => invoke<void>("set_update_automatic", { automatic }),
+  /** Asks the site nothing. */
+  setUpdateCandidates: (candidates: boolean) =>
+    invoke<void>("set_update_candidates", { candidates }),
   liveStatus: () => invoke<LiveStatus>("live_status"),
   liveLimits: () => invoke<WatchLimitsChoice>("live_limits"),
   sendTestNotification: () => invoke<void>("send_test_notification"),
