@@ -1,11 +1,11 @@
-import { createElement } from "react";
-import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { useLock } from "./lock";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WalletMeta } from "../lib/ipc";
+import { providerFor } from "../test/render";
+import { setVisibility } from "../test/visibility";
 import { useSyncAll } from "./queries";
 import { useUi } from "./store";
 import { useSyncRefresh } from "./syncRefresh";
@@ -30,8 +30,6 @@ let answer: () => Promise<unknown>;
     every wallet the sidebar's button uses, which is what is counted. */
 function mount(wallets: WalletMeta[], { on = true, reading = false } = {}) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client }, children);
   return renderHook(
     (props: { on: boolean; reading: boolean }) => {
       const syncAll = useSyncAll();
@@ -44,7 +42,7 @@ function mount(wallets: WalletMeta[], { on = true, reading = false } = {}) {
       });
       return syncAll;
     },
-    { wrapper, initialProps: { on, reading } },
+    { wrapper: providerFor(client), initialProps: { on, reading } },
   );
 }
 
@@ -60,13 +58,6 @@ async function wait(ms: number) {
     vi.advanceTimersByTime(ms);
   });
   await settle();
-}
-
-function setVisibility(state: DocumentVisibilityState) {
-  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
-  act(() => {
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
 }
 
 beforeEach(() => {
