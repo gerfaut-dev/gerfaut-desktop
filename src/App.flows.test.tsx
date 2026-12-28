@@ -637,9 +637,6 @@ describe("add wallet flow", () => {
         case "add_wallet":
           addCalls.push(payload.parsed);
           return WALLET;
-        case "set_app_pref":
-        case "sync_wallet":
-          return undefined;
         default:
           return undefined;
       }
