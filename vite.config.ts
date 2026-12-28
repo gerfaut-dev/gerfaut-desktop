@@ -21,7 +21,6 @@ export default defineConfig(({ mode }) => ({
     // outside this folder.
     fs: mode === "test" ? { allow: [".", "../gerfaut-core/tests/bridge"] } : undefined,
   },
-  envPrefix: ["VITE_", "TAURI_ENV_"],
   build: {
     target: "chrome110",
     sourcemap: false,
