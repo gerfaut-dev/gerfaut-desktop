@@ -9,14 +9,13 @@ import type { LeftOut, Settings, WatchState, WatchStatus } from "../../lib/ipc";
 import {
   LIVE_NO_WALLET_LINE,
   leftOutOf,
-  liveStatusKey,
   liveStatusLine,
   shortOfRoomWords,
   useLiveStatus,
   isOverTor,
   usesAutomaticBackend,
 } from "../../state/live";
-import { useWallets } from "../../state/queries";
+import { keys, useWallets } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { SaveFailure, SectionCard, SettingRow, Toggle } from "./primitives";
 import { sentence } from "../../lib/sentence";
@@ -122,7 +121,7 @@ export function NotificationsSection({
                 setNotifyNewTx(on)
                   // The status read once the watch has started, so the
                   // line goes from "Connecting…" to where it stands.
-                  .then(() => client.refetchQueries({ queryKey: liveStatusKey }))
+                  .then(() => client.refetchQueries({ queryKey: keys.liveStatus }))
                   .catch(setSaveFailure)
                   .finally(() => setTurningOn(false));
               }}

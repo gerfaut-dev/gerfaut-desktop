@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { dateScale, dateTicks, formatCompact, niceLevels } from "./ticks";
+import { dateScale, formatCompact, niceLevels } from "./ticks";
+
+/** The ticks of the scale alone. */
+const dateTicks = (t0: number, t1: number, maxTicks?: number) => dateScale(t0, t1, maxTicks).ticks;
 
 /** A local moment, so the calendar reads the same in every time zone. */
 function at(

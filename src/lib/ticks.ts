@@ -227,8 +227,3 @@ export function dateScale(
       .map((t) => ({ t, half: unit === "month" && opensMonth(t) })),
   };
 }
-
-/** The ticks alone. */
-export function dateTicks(t0: number, t1: number, maxTicks = 6): AxisTick[] {
-  return dateScale(t0, t1, maxTicks).ticks;
-}

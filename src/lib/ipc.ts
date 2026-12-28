@@ -1478,7 +1478,6 @@ export const ipc = {
       derivation: derivation ?? null,
       network: network ?? null,
     }),
-  assembleQr: (frames: string[]) => invoke<QrProgress>("assemble_qr", { frames }),
   /** Opens a scan the core holds, for frames sent one at a time. */
   openQrScan: () => invoke<number>("open_qr_scan"),
   /** One new frame of an open scan; where the scan stands after it. */
@@ -1602,7 +1601,6 @@ export const ipc = {
       it off the clipboard later unless something else was copied
       since; the seconds it stays. */
   copySensitive: (text: string) => invoke<number>("copy_sensitive", { text }),
-  appLock: () => invoke<AppLock | null>("app_lock"),
   setAppLock: (kind: LockKind, secret: string, current?: string) =>
     invoke<void>("set_app_lock", { kind, secret, current: current ?? null }),
   clearAppLock: (current: string) => invoke<void>("clear_app_lock", { current }),

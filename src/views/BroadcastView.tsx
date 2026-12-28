@@ -106,7 +106,7 @@ export const MAX_TRANSACTION_FILE_BYTES = 8_000_000;
 
 /** Reads an imported file into the text the core decodes: a binary
     PSBT or transaction as hex, anything else as the text it holds. */
-export async function fileToInput(file: File): Promise<string> {
+async function fileToInput(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const isPsbt = PSBT_MAGIC.every((byte, index) => bytes[index] === byte);
   if (isPsbt) return bytesToHex(bytes);
@@ -122,7 +122,7 @@ export async function fileToInput(file: File): Promise<string> {
     transaction: what to paste instead. The core's own words follow,
     smaller, for the case it names (a single frame of an animated QR
     code, a coin spent twice). */
-export const UNREADABLE_TRANSACTION =
+const UNREADABLE_TRANSACTION =
   "This is not a transaction Gerfaut can read. Paste a signed transaction in hex, or a PSBT.";
 
 /** A refusal to read the input, said under the field. */

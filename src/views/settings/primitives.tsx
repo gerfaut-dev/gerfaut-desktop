@@ -1,7 +1,6 @@
 // The building blocks every settings section shares. Sections live in
 // their own files; this keeps their frame, rows and controls identical.
 
-import { clsx } from "clsx";
 import type { ReactNode, Ref } from "react";
 import { Notice } from "../../components/Notice";
 import { Switch } from "@/components/ui/switch";
@@ -27,13 +26,11 @@ export function SectionCard({
   icon,
   title,
   children,
-  className,
   headingRef,
 }: {
   icon: ReactNode;
   title: string;
   children: ReactNode;
-  className?: string;
   /** The heading, for a section that moves the focus there once what
       held it is gone — a question answered, a row removed. Given a
       ref, the heading takes the focus from a script and never from
@@ -41,12 +38,7 @@ export function SectionCard({
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   return (
-    <section
-      className={clsx(
-        "rounded-lg border border-border bg-surface p-6",
-        className,
-      )}
-    >
+    <section className="rounded-lg border border-border bg-surface p-6">
       <h2
         ref={headingRef}
         tabIndex={headingRef ? -1 : undefined}
@@ -152,7 +144,6 @@ export function Toggle({
   disabled = false,
   busy = false,
   describedBy,
-  ref,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -165,12 +156,9 @@ export function Toggle({
   disabled?: boolean;
   /** Waiting on an answer: inert meanwhile, and said so. */
   busy?: boolean;
-  /** The switch itself, for a caller that hands the focus back to it. */
-  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <Switch
-      ref={ref}
       checked={checked}
       onCheckedChange={onChange}
       aria-label={label}
