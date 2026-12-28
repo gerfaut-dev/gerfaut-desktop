@@ -142,7 +142,6 @@ target_build() {
         check_slice "$release/$executable" "$triple" "$minos"
         slices+=("$release/$executable")
     done
-    CARGO_ENCODED_RUSTFLAGS="$BASE_RUSTFLAGS"
 
     log "joining the two slices"
     llvm-lipo -create -output "$stage/$executable" "${slices[@]}"

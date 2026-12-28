@@ -198,7 +198,6 @@ build_frontend() {
         npm ci --offline --no-progress
         npm run build
     )
-    mkdir -p "$OUT/build-info"
     (cd "$APP/dist" && find . -type f -print0 | sort -z | xargs -0 sha256sum) \
         > "$OUT/build-info/frontend.sha256"
 }
