@@ -130,6 +130,11 @@ export function AddWalletModal({ activeNetwork }: { activeNetwork: Network }) {
     setParsed(null);
     setScript(null);
     setName("");
+    // Typed too, and the window stays mounted once closed.
+    setReceive("0/*");
+    setChange("1/*");
+    setOrigin("");
+    setDerivationError(null);
     addWallet.reset();
   };
   /** Back to the field, with what was pasted still in it: whoever goes
@@ -248,7 +253,11 @@ export function AddWalletModal({ activeNetwork }: { activeNetwork: Network }) {
       setError("This file is too large to hold a wallet.");
       return;
     }
+    dropPending();
+    const ticket = latest.current;
     const text = await file.text();
+    // Closed, or given something else, while the file was read.
+    if (ticket !== latest.current) return;
     setRaw(text.trim());
     await parse(text);
   };

@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useReducer, useRef } from "react";
 import type { ReactNode } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "./Button";
@@ -40,6 +40,9 @@ export function Modal({
   const kept = useRef({ title, children });
   if (open) kept.current = { title, children };
   const shown = open ? { title, children } : kept.current;
+  // Gone, it lets go of that content, which may hold what was typed in
+  // it. Drawn once more, or React would keep the last drawing instead.
+  const [, redraw] = useReducer((times: number) => times + 1, 0);
 
   // Taken before the content mounts (the portal lands it one render
   // later): a field marked autoFocus grabs the focus as soon as it is
@@ -80,6 +83,8 @@ export function Modal({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
+          kept.current = { title: "", children: null };
+          redraw();
           // Radix hands the focus back a tick after the content is gone:
           // whatever took it meanwhile (the lock screen's field) keeps it.
           const active = document.activeElement;

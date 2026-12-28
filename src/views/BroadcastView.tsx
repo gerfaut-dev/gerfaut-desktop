@@ -52,6 +52,7 @@ import {
   errorMessage,
   isFalseProof,
   isKind,
+  ipc,
 } from "../lib/ipc";
 import { openFilePicker } from "../lib/excursion";
 import { TRANSACTION_FILE_ACCEPT, TRANSACTION_FILE_HINT } from "../lib/importFiles";
@@ -70,7 +71,6 @@ import {
 import {
   useBroadcastTransaction,
   useForgetBroadcast,
-  usePreviewTransaction,
   useRecentBroadcasts,
   useTransactionStatus,
 } from "../state/queries";
@@ -137,7 +137,6 @@ interface InputRefusal {
     untouched, and what comes in unsigned goes back to the signer. */
 export function BroadcastView({ network }: { network: Network }) {
   const { masked, showToast } = useUi();
-  const preview = usePreviewTransaction();
   const broadcast = useBroadcastTransaction();
   const recent = useRecentBroadcasts(network);
   const forget = useForgetBroadcast(network);
@@ -155,7 +154,8 @@ export function BroadcastView({ network }: { network: Network }) {
   const decode = (input: string) => {
     const ticket = take();
     dispatch({ type: "preview", ticket });
-    preview.mutateAsync({ input, network }).then(
+    // No mutation, whose cache would keep a key pasted here by mistake.
+    ipc.previewTransaction(input, network).then(
       (answer) => dispatch({ type: "previewed", ticket, preview: answer }),
       (error: unknown) => dispatch({ type: "previewFailed", ticket, error }),
     );

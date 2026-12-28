@@ -559,14 +559,6 @@ export function usePriceHistory(range: PriceRange, enabled: boolean) {
   });
 }
 
-/** Decodes a pasted, imported or scanned transaction into its preview. */
-export function usePreviewTransaction() {
-  return useMutation({
-    mutationFn: (args: { input: string; network: Network }) =>
-      ipc.previewTransaction(args.input, args.network),
-  });
-}
-
 /** Sends a ready transaction through the configured backend. The vault
     keeps what the network took, so the list of past broadcasts is read
     again. */
@@ -622,6 +614,8 @@ export function useCheckUpdate() {
 export function useAddWallet() {
   const invalidate = useInvalidateWallet();
   return useMutation({
+    // Holds the name typed: gone with the window, like the rest of it.
+    gcTime: 0,
     mutationFn: (args: { name: string; parsed: ParsedInput; network: Network }) =>
       ipc.addWallet(args.name, args.parsed, args.network),
     onSuccess: () => invalidate(),
@@ -769,6 +763,9 @@ export function useSetBackendTrusting() {
 export function useSetAppLock() {
   const client = useQueryClient();
   return useMutation({
+    // The mutation holds the secret: nothing of it stays in the cache
+    // once the dialog lets go of it.
+    gcTime: 0,
     mutationFn: (args: { kind: LockKind; secret: string; current?: string }) =>
       ipc.setAppLock(args.kind, args.secret, args.current),
     onSuccess: () => void client.invalidateQueries({ queryKey: keys.settings }),
@@ -778,6 +775,8 @@ export function useSetAppLock() {
 export function useClearAppLock() {
   const client = useQueryClient();
   return useMutation({
+    // Holds the secret too: see useSetAppLock.
+    gcTime: 0,
     mutationFn: (current: string) => ipc.clearAppLock(current),
     onSuccess: () => void client.invalidateQueries({ queryKey: keys.settings }),
   });
