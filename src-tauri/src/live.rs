@@ -162,6 +162,7 @@ impl Announcer {
 }
 
 /// The running watch, as the app holds it.
+#[derive(Default)]
 pub(crate) struct LiveAlerts {
     /// The task reading the events; present while the watch runs.
     task: tokio::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
@@ -179,21 +180,6 @@ pub(crate) struct LiveAlerts {
     /// The tags this run posts its toasts under.
     #[cfg(windows)]
     pub(crate) tags: crate::toast::Tags,
-}
-
-impl Default for LiveAlerts {
-    fn default() -> Self {
-        LiveAlerts {
-            task: tokio::sync::Mutex::new(None),
-            announcer: std::sync::Mutex::new(Announcer::default()),
-            timelocks: tokio::sync::Mutex::new(()),
-            hidden: AtomicBool::new(false),
-            #[cfg(target_os = "linux")]
-            shown: std::sync::Mutex::new(Shown::default()),
-            #[cfg(windows)]
-            tags: crate::toast::Tags::default(),
-        }
-    }
 }
 
 impl LiveAlerts {
