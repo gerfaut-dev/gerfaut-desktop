@@ -294,7 +294,6 @@ describe("AddWalletModal", () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  /** Whoever goes back does so to correct what they pasted. */
   /** A mainnet address fits one network: no menu of one option, greyed
       out, but the network said plainly, and the wallet goes there. */
   it("says the network plainly when the input fits only one", async () => {

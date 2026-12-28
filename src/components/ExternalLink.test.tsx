@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useUi } from "../state/store";
 import { OpenFailure, useExplorer, useOpenExternal } from "./ExternalLink";
 
@@ -49,10 +49,6 @@ beforeEach(() => {
   opener.opened = [];
   opener.refuses = false;
   useUi.setState({ explorerAck: false });
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
 });
 
 describe("a link nothing opens", () => {

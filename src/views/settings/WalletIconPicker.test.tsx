@@ -4,10 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WalletIconId } from "../../lib/ipc";
 import { WalletIconPicker } from "./WalletIconPicker";
 
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-});
+afterEach(() => vi.restoreAllMocks());
 
 async function openPicker(value: WalletIconId = "wallet") {
   const onChoose = vi.fn();

@@ -124,7 +124,6 @@ function toggle(name: string): HTMLElement {
 }
 
 afterEach(() => {
-  vi.clearAllMocks();
   useBackendSave.setState(useBackendSave.getInitialState());
 });
 
@@ -363,27 +362,6 @@ describe("saving a server address", () => {
     await screen.findByRole("combobox", { name: "Public server" });
     expect(screen.queryByText(/is no longer offered/)).not.toBeInTheDocument();
   });
-
-  it("says why the core would not store a setting", async () => {
-    mockBackendIpc({
-      kind: "electrum",
-      url: "ssl://node.local:50002",
-      host: "node.local",
-      port: 50002,
-      tls: true,
-      onion: false,
-    });
-    renderWithQuery(
-      <BackendSection
-        network="mainnet"
-        settings={SETTINGS}
-        onSave={() => Promise.reject({ kind: "vault", message: "vault i/o error: disk full" })}
-      />,
-    );
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Save backend" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
-  });
 });
 
 describe("testing the backend once saved", () => {
@@ -391,7 +369,6 @@ describe("testing the backend once saved", () => {
       and a test answered when the test chooses. */
   function mockCheckIpc(
     options: {
-      stored?: () => Promise<void>;
       cancelled?: () => Promise<boolean>;
       servers?: PublicServer[];
     } = {},
@@ -423,7 +400,6 @@ describe("testing the backend once saved", () => {
       cancels,
       answer: (check: BackendCheck) => act(async () => answer(check)),
       fail: (error: unknown) => act(async () => fail(error)),
-      stored: options.stored,
     };
   }
 

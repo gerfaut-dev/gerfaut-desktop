@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BackendConfig, Network, PreferencesChange, WatchStatus } from "../../lib/ipc";
 import { useUi } from "../../state/store";
 import { LIVE_OFF, PREFERENCES } from "../../test/fixtures";
@@ -65,10 +65,7 @@ const statusLine = () => screen.getByRole("status", { name: "Live watch status" 
 beforeEach(() => {
   useUi.setState({ notifyNewTx: false });
 });
-afterEach(() => {
-  vi.restoreAllMocks();
-  clearMocks();
-});
+afterEach(() => clearMocks());
 
 describe("Settings › Notifications", () => {
   it("is off until asked for", async () => {
