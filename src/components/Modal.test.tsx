@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { treeHolds } from "../test/held";
 import { Modal } from "./Modal";
 
 describe("the modal", () => {
@@ -85,6 +86,33 @@ describe("the modal", () => {
     await user.click(document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')!);
     expect(closed).toBe(0);
     expect(screen.getByRole("dialog", { name: "Saving" })).toBeInTheDocument();
+  });
+
+  /** The caller resets its fields as it closes; the last thing the
+      window showed goes too, once it has faded out. */
+  it("keeps nothing of a field once it is gone", async () => {
+    function Asks() {
+      const [open, setOpen] = useState(true);
+      const [secret, setSecret] = useState("");
+      return (
+        <Modal
+          open={open}
+          onClose={() => {
+            setOpen(false);
+            setSecret("");
+          }}
+          title="Enter your PIN"
+        >
+          <input aria-label="PIN" value={secret} onChange={(event) => setSecret(event.target.value)} />
+        </Modal>
+      );
+    }
+    const { container } = render(<Asks />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("PIN"), "246813");
+    expect(treeHolds(container, "246813")).toBe(true);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(treeHolds(container, "246813")).toBe(false));
   });
 
   it("hands the focus back to its trigger", async () => {

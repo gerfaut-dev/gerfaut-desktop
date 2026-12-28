@@ -614,6 +614,8 @@ export function useCheckUpdate() {
 export function useAddWallet() {
   const invalidate = useInvalidateWallet();
   return useMutation({
+    // Holds the name typed: gone with the window, like the rest of it.
+    gcTime: 0,
     mutationFn: (args: { name: string; parsed: ParsedInput; network: Network }) =>
       ipc.addWallet(args.name, args.parsed, args.network),
     onSuccess: () => invalidate(),

@@ -236,6 +236,7 @@ function WalletTitle({ meta }: { meta: WalletMeta }) {
 
   const close = () => {
     returnFocus.current = document.activeElement === inputRef.current;
+    setDraft("");
     setEditing(false);
   };
 

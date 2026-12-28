@@ -36,7 +36,9 @@ export interface BackendAsk {
 /** Why the core would not store `config`, in its own words: said under
     Save backend, beside the address it refused. */
 export interface BackendRefusal {
-  config: BackendConfig;
+  /** Null when what was typed is, or may be, a key or a seed: this store
+      outlives the page, so it never holds one. */
+  config: BackendConfig | null;
   message: string;
 }
 
@@ -103,7 +105,7 @@ export const useBackendSave = create<BackendSave>(() => ({
 
 /** Says why `config` was not stored for `network`: under Save backend,
     and over the page in view when that form is not on screen. */
-export function refuseBackend(network: Network, config: BackendConfig, message: string) {
+export function refuseBackend(network: Network, config: BackendConfig | null, message: string) {
   useBackendSave.setState((state) => ({
     refusals: { ...state.refusals, [network]: { config, message } },
     unseen: state.viewing === network ? state.unseen : network,
@@ -111,8 +113,11 @@ export function refuseBackend(network: Network, config: BackendConfig, message: 
 }
 
 /** The form of `network` is on screen: what it shows needs no other
-    word. Returns what to call when it leaves. */
+    word. A refusal that holds no address is taken back: the form shows
+    the stored server, which the reason is not about. Returns what to
+    call when it leaves. */
 export function viewBackendForm(network: Network) {
+  if (useBackendSave.getState().refusals[network]?.config === null) clearBackendRefusal(network);
   useBackendSave.setState((state) => ({
     viewing: network,
     unseen: state.unseen === network ? null : state.unseen,

@@ -408,6 +408,26 @@ describe("electrum certificates", () => {
     expect(screen.getByLabelText("Host")).toHaveValue("node.example.org");
   });
 
+  it("names no private key in that notice", async () => {
+    let refuse: () => void = () => {};
+    walletIpc({
+      parse_backend: () =>
+        new Promise((_, reject) => {
+          refuse = () => reject({ kind: "private_material", message: "private key material" });
+        }),
+    });
+    renderApp();
+    const user = userEvent.setup();
+    await fillElectrumForm(user);
+    await user.click(screen.getByRole("button", { name: "Save backend" }));
+    await user.click(sidebar().getByRole("button", { name: "Receive" }));
+    await act(async () => refuse());
+
+    const notice = await screen.findByRole("dialog", { name: "Backend not saved" });
+    expect(notice).toHaveTextContent("Gerfaut could not store the address typed as the Signet backend.");
+    expect(notice).not.toHaveTextContent("node.example.org");
+  });
+
   // The shell asks over whatever is open: under another modal, the
   // question took the keyboard while staying out of sight, and an
   // Escape meant for the modal on top cancelled it unseen.

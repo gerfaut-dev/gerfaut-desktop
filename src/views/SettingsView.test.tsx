@@ -219,6 +219,34 @@ describe("saving a server address", () => {
     expect(calls.map((call) => call.cmd)).not.toContain("inspect_certificate");
   });
 
+  /** The core knows a key by its prefix or its checksum: one in raw hex
+      reads as the name of a server there, and would be stored. */
+  it.each(["0123456789abcdef".repeat(4), "K".repeat(52)])(
+    "stores no host as long as a key, %s",
+    async (typed) => {
+      const calls = mockBackendIpc({
+        kind: "electrum",
+        url: `ssl://${typed}:50002`,
+        host: typed,
+        port: 50002,
+        tls: true,
+        onion: false,
+      });
+      const saved: BackendConfig[] = [];
+      renderBackend((config) => saved.push(config));
+      const user = userEvent.setup();
+      await user.clear(field("Host"));
+      await user.type(field("Host"), typed);
+      await user.click(screen.getByRole("button", { name: "Save backend" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "This does not look like the address of a server.",
+      );
+      expect(saved).toEqual([]);
+      expect(calls.map((call) => call.cmd)).not.toContain("inspect_certificate");
+      expect(JSON.stringify(useBackendSave.getState())).not.toContain(typed);
+    },
+  );
+
   /** Words are no host name: the core says the address has a space in
       it, and the note on the port does not quote them back. */
   it("never quotes words typed with a port", async () => {
@@ -231,6 +259,41 @@ describe("saving a server address", () => {
     await user.click(screen.getByRole("button", { name: "Save backend" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(sentence(reason));
+  });
+
+  /** Refused, a key or a seed is nowhere but in the field it was typed
+      in: the form found again shows the stored server, not the key, and
+      no reason beside a server it is not about. What may be one with a
+      typo goes the same way, and the core's words quote it. */
+  it.each([
+    ["a private key", "private_material", "xprv9s21ZrQH143Kexample", "private key material"],
+    ["words with a typo", "invalid_input", "abandon abandom", "the address has a space in it"],
+    ["a key with a typo", "invalid_input", "k".repeat(52), `${"k".repeat(52)} is no server`],
+    ["a key with a typo and a port", "invalid_input", `${"k".repeat(52)}:50002`, "unused"],
+    ["words with a port", "invalid_input", "abandon%20abandom:50002", "it has a space in it"],
+  ])("keeps nothing of %s once refused", async (_, kind, typed, error) => {
+    mockBackendIpc({ kind, error });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const on = (network: "mainnet" | "signet") => (
+      <QueryClientProvider client={client}>
+        <BackendSection network={network} settings={SETTINGS} onSave={async () => {}} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(on("mainnet"));
+    const user = userEvent.setup();
+    const electrum = () => user.click(screen.getByRole("radio", { name: /my own electrum server/i }));
+    await electrum();
+    await user.clear(field("Host"));
+    await user.type(field("Host"), typed);
+    await user.click(screen.getByRole("button", { name: "Save backend" }));
+    await screen.findByRole("alert");
+    expect(JSON.stringify(useBackendSave.getState())).not.toContain(typed.split(":")[0]);
+
+    rerender(on("signet"));
+    rerender(on("mainnet"));
+    await electrum();
+    expect(field("Host")).not.toHaveValue(typed);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   /** An address the core refuses is refused before its certificate is

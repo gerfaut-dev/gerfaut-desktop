@@ -76,6 +76,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Closing "Export a backup" while it is being created drops that backup for good. Opened again quickly, the window could offer it, sealed with the previous password.
 - Gerfaut forgets the password of a backup when you close "Restore a backup", and the PIN or password of the app lock when you close its dialog. They used to stay in memory for a few minutes, or until you left the page.
 - Gerfaut keeps nothing of a private key or seed pasted in Broadcast by mistake. It was refused, but stayed in memory until you left the page, and a few minutes after.
+- Gerfaut keeps nothing of a private key or seed typed as a server or as the "SOCKS address" in Settings › Network, nor of one pasted in "Add a wallet" once you close the window. It was refused, but stayed in memory, and a server came back in its field when you opened the page again. A private key with a typo, or in hexadecimal, used to pass for the name of a server and be saved. It is now refused too.
 
 ### Security
 
