@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The timelocks are read after each sync and every hour while Gerfaut is open, minimised or locked. Behind the lock, a notification names neither the wallet nor the path. When these notifications are on and live watch is off, or has no server to follow your wallets on, Gerfaut also syncs each wallet with a timelock whose last sync is over twelve hours old, so that an app left minimised does not go quiet.
 - A backup that includes the node settings carries the timelock alerts too, and the preview of a restore says what they would become. A wallet that has alerts of its own, or none, keeps them through any backup, and the preview says so under its name. Whether a device notifies stays that device's own choice.
 - "Unused addresses only", a switch at the top of the Receive page, hides the addresses a transaction has already reached, in the External and Change cards. It is off by default. Turned on, it stays on for every wallet, even after you close and reopen Gerfaut. A card left with nothing to show says that every address in it has been used.
-- On a wallet with a recovery path, the UTXOs table has a column named after the path that the Overview's policy row speaks of, often "Recovery", saying where each coin stands on it: "In 142 days", "Unlocked", "Locked" before the first sync, or, for a coin not in a block yet, the whole wait, such as "After 1 year". A relative timelock counts from each coin's confirmation, so each coin has its own delay, and the policy row gives the nearest one. Under thirty days the words turn amber, and green once the coin is unlocked.
+- On a wallet with a recovery path, the UTXOs table has a column named after the path that the Overview's policy row speaks of, often "Recovery", saying where each coin stands on it: "In 142 days", "Unlocked", "Locked" before the first sync, or, for a coin not in a block yet, the whole wait, such as "After 1 year". A relative timelock counts from each coin's confirmation, so each coin has its own delay, and the policy row gives the nearest one. Once the wait is near, under thirty days unless you change it in the timelock alerts, the words turn amber, and green once the coin is unlocked.
 - Before a restore, the preview says up to which index each wallet's receive addresses will count as handed out, including a wallet you already watch that the restore moves forward. The message at the end names it too, such as "Travel moved up to index 9". A restore already moved those wallets, without saying so.
 - The preview of a restore says when you already watch a wallet with the same name, and which ones come back with "Always watch live first" on.
 - In the preview of a backup's node settings, a server is marked "without Tor" when its network goes through Tor today and would stop, and "own node" when the backup marks it as yours. A line under the list says what each one changes.
@@ -39,6 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When one wallet cannot be read, "All wallets" still shows the total of the others and counts that one among the wallets not synced yet.
 - Over Electrum, a first sync on mainnet downloads much less. Proving an old transaction now takes 63 block headers at most, where it could take 2,016. A wallet with transactions in 149 old blocks reads 0.64 MB of headers instead of 12 MB.
 - When all your wallets sync with the same Electrum server, they share one connection instead of opening one each. The more wallets you have, the more time this saves, especially through Tor. The server can then tell that these wallets belong to one person, which it could already guess from connections that followed one another.
+- In Settings › About, the update check has a card of its own, "Updates".
 
 ### Fixed
 
@@ -88,6 +89,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When a descriptor counts the same key twice, the Policy page and the Overview say which key is counted twice. When the threshold leaves a choice, the policy row only says how many keys there are.
 - When the PIN or the password could not be checked, the lock screen empties the field, as after a wrong one.
 - In Settings › Network, "This is my node" turns off when you type or scan the address of another server, and comes back with the address you set it for.
+- When you spend several times in a row from another device, the next sync reads all of these transactions at once.
+- A coin you spent leaves the balance at the next sync even when more than 50 unconfirmed transactions wait on its address, and a watched address lists the spend.
+- On a watched address, a spend shows what it sends, even when an Esplora server leaves out the value of its coins.
+- On a watched address, a sync fails when the server is behind what the wallet already holds, and the wallet stays as it was.
+- On a watched address, "Load older transactions" stays there until the list holds every confirmed transaction the server counts.
+- When one transaction replaces several pending payments and pays for only some of them, Gerfaut says that each of the others is no longer coming.
+- When a restore fails after you closed its window, a message says that the backup was not restored.
 
 ### Security
 
