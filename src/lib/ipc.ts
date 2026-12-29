@@ -798,6 +798,11 @@ export interface BackupBackendPreview {
   /** This network goes through Tor here today, and would not with this
       server. */
   leaves_tor: boolean;
+  /** No single server but the public ones of the network, tried in turn:
+      `backend` then names only the first of them. */
+  automatic: boolean;
+  /** Those public servers would be reached through Tor. */
+  tor: boolean;
 }
 
 export interface BackupPreview {

@@ -635,6 +635,8 @@ const backupBackendPreview = object<ipc.BackupBackendPreview>("BackupBackendPrev
   cleartext: bool,
   own_node: bool,
   leaves_tor: bool,
+  automatic: bool,
+  tor: bool,
 });
 const backupPreview = object<ipc.BackupPreview>("BackupPreview")({
   created_at: num,

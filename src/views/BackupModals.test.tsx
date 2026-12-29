@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { PRIVATE_KEY_NOT_A_BACKUP } from "../lib/ipc";
 import type {
+  BackupBackendPreview,
   BackupPreview,
   BackupWalletPreview,
   ImportReport,
@@ -112,7 +113,17 @@ const PREVIEW: BackupPreview = {
       live_pinned: false,
     },
   ],
-  backends: [{ network: "signet", backend: "mempool.space", cleartext: false, own_node: false, leaves_tor: false }],
+  backends: [
+    {
+      network: "signet",
+      backend: "mempool.space",
+      cleartext: false,
+      own_node: false,
+      leaves_tor: false,
+      automatic: false,
+      tor: false,
+    },
+  ],
   electrum_hosts: ["electrum.example.org:51002"],
   gap_limit: 20,
 };
@@ -1249,6 +1260,35 @@ describe("restoring a backup", () => {
     );
     expect(screen.getByText(/Signet goes through Tor today\./)).toBeInTheDocument();
     expect(screen.getByText(/marked as your own node/)).toBeInTheDocument();
+  });
+
+  /** "Automatic" is no one server: every public server of the network
+      may be asked, so the preview names the choice and not the first. */
+  it("says the public servers are tried in turn, through Tor or not", async () => {
+    const automatic = coreCase<BackupBackendPreview>("BackupBackendPreview", "automatic");
+    mockIPC((cmd) => {
+      switch (cmd) {
+        case "pick_backup_file":
+          return PICKED;
+        case "preview_backup":
+          return {
+            ...PREVIEW,
+            backends: [automatic, { ...automatic, network: "mainnet", tor: true }],
+          };
+        default:
+          throw new Error(`unexpected command ${cmd}`);
+      }
+    });
+    renderWithQuery(<BackupRestoreModal open onClose={() => {}} activeNetwork="signet" />);
+    const user = userEvent.setup();
+    await openPickedFile(user);
+
+    const direct = await screen.findByText("Automatic · public servers, tried in turn");
+    const throughTor = screen.getByText("Automatic · public servers, tried in turn, through Tor");
+    // Words of the interface, not an identifier to read letter by letter.
+    expect(direct).toHaveClass("font-ui");
+    expect(throughTor).toHaveClass("font-ui");
+    expect(screen.queryByText(/mempool\.space/)).not.toBeInTheDocument();
   });
 
   it("a file dialog closed on nothing changes nothing", async () => {
