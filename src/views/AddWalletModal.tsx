@@ -262,18 +262,19 @@ export function AddWalletModal({ activeNetwork }: { activeNetwork: Network }) {
     await parse(text);
   };
 
-  /** The wallet handed to the core. Enter in the name field goes past
-      the busy button, and lands on the dialog while it fades out. */
-  const submitted = useRef<ParsedInput | null>(null);
+  /** The wallets handed to the core. Enter in the name field goes past
+      the busy button, and lands on the dialog while it fades out. Held
+      weakly: this marks them without keeping what they were read from. */
+  const submitted = useRef(new WeakSet<ParsedInput>());
   const submit = async () => {
     if (!parsed || parsing || name.trim().length === 0) return;
-    if (addWallet.isPending || submitted.current === parsed) return;
-    submitted.current = parsed;
+    if (addWallet.isPending || submitted.current.has(parsed)) return;
+    submitted.current.add(parsed);
     let meta;
     try {
       meta = await addWallet.mutateAsync({ name, parsed, network });
     } catch (err) {
-      submitted.current = null;
+      submitted.current.delete(parsed);
       setError(sentence(materialRefusal(err)));
       return;
     }
