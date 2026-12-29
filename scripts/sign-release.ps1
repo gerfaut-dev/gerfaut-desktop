@@ -8,10 +8,11 @@
 # same commit in this clone and on GitHub, a commit of main; the list
 # is, byte for byte, the one a successful run of the workflow wrote for
 # the push of this tag, at that commit; the draft holds exactly the five
-# files of a release; and each one has the hash the list gives it.
+# files of a release, under the title and the pre-release box of its
+# version; and each one has the hash the list gives it.
 #
 # Usage:  pwsh scripts/sign-release.ps1 v0.1.0
-#         (works on the draft release before you click Publish; run it
+#         (works on the draft release, before it is published; run it
 #         from a clone that has the tag, see Get-ReleaseCommit)
 
 param([Parameter(Mandatory)][string]$Tag)
@@ -32,6 +33,7 @@ Write-Output "checking what $Tag names..."
 # GERFAUT_SIGN_TEST_ORIGIN is for tests only: see Assert-OriginUrl.
 $commit = Get-ReleaseCommit -RepoDir (Split-Path $PSScriptRoot -Parent) -Tag $Tag -Slug $repo -TestOrigin $env:GERFAUT_SIGN_TEST_ORIGIN
 Write-Output "  $Tag is $commit here and on GitHub, a commit of main"
+Assert-DraftLabel -Slug $repo -Tag $Tag
 
 $dir = Join-Path ([System.IO.Path]::GetTempPath()) "gerfaut-desktop-sign-$Tag"
 $ci = "$dir-ci"
@@ -96,4 +98,5 @@ if ($LASTEXITCODE -ne 0) { throw "minisign failed" }
 gh release upload $Tag "$sums.minisig" --repo $repo --clobber
 if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
 Write-Output "done: SHA256SUMS.minisig attached to $Tag, next to the SHA256SUMS the workflow wrote."
-Write-Output "review the draft on GitHub, then click Publish."
+Write-Output "review the draft on GitHub, then publish it with:"
+Write-Output "  $(Get-PublishCommand -Slug $repo -Tag $Tag)"
