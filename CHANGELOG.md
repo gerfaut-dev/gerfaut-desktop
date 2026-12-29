@@ -87,6 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The preview of a backup's node settings says when "Automatic" stands for several public servers, tried in turn, and when they are reached through Tor.
 - When a descriptor counts the same key twice, the Policy page and the Overview say which key is counted twice. When the threshold leaves a choice, the policy row only says how many keys there are.
 - When the PIN or the password could not be checked, the lock screen empties the field, as after a wrong one.
+- In Settings › Network, "This is my node" turns off when you type or scan the address of another server, and comes back with the address you set it for.
 
 ### Security
 

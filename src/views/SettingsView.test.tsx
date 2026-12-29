@@ -1379,6 +1379,49 @@ describe("this is my node", () => {
     expect(toggle("This is my node")).toHaveAttribute("aria-checked", "false");
   });
 
+  /** Typed over, the address is another server too: left on, the switch
+      would hand it far more addresses than a server of someone else's
+      should learn. A new port is still the same machine. */
+  it("goes off for another host typed, and comes back with its own", async () => {
+    mockBackendIpc(TRUSTED);
+    const saved: BackendConfig[] = [];
+    renderBackend((config) => saved.push(config), {
+      ...SETTINGS,
+      backends: {
+        mainnet: { type: "custom_electrum", url: "ssl://node.local:50002", own_node: true },
+      },
+    });
+    const user = userEvent.setup();
+    const retype = async (label: string, text: string) => {
+      await user.clear(field(label));
+      await user.type(field(label), text);
+    };
+    await retype("Port", "50012");
+    expect(toggle("This is my node")).toHaveAttribute("aria-checked", "true");
+
+    await retype("Host", "electrum.example.org");
+    expect(toggle("This is my node")).toHaveAttribute("aria-checked", "false");
+    await user.click(screen.getByRole("button", { name: "Save backend" }));
+    await waitFor(() =>
+      expect(saved).toEqual([
+        { type: "custom_electrum", url: "ssl://electrum.example.org:50012" },
+      ]),
+    );
+
+    await retype("Host", "Node.local");
+    expect(toggle("This is my node")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("stays on when said before the address is typed", async () => {
+    mockBackendIpc(TRUSTED);
+    renderBackend(undefined, { ...SETTINGS, backends: {} });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("radio", { name: /electrum/i }));
+    await user.click(toggle("This is my node"));
+    await user.type(field("Host"), "node.local");
+    expect(toggle("This is my node")).toHaveAttribute("aria-checked", "true");
+  });
+
   it("is not offered for the public servers", async () => {
     mockBackendIpc(TRUSTED);
     renderBackend();

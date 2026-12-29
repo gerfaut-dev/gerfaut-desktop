@@ -54,6 +54,31 @@ export const NOT_THROUGH_TOR =
 
 // --- electrum url helpers ----------------------------------------------
 
+/** The machine a typed address names, whatever its scheme, port, path,
+    case or final dot; empty while there is none. */
+function serverHost(typed: string): string {
+  const authority =
+    typed
+      .trim()
+      .toLowerCase()
+      .replace(/^.*?:\/\//, "")
+      .split(/[/?#]/)[0]
+      ?.split("@")
+      .pop() ?? "";
+  // An IPv6 address holds colons of its own, in brackets or not: only a
+  // lone one sets a port apart.
+  const host =
+    /^\[(.*)\]/.exec(authority)?.[1] ??
+    (authority.split(":").length === 2 ? authority.replace(/:.*$/, "") : authority);
+  return host.replace(/\.$/, "");
+}
+
+/** The host a backend is declared the user's own node for, null while
+    it is not. */
+function ownNodeHost(config: BackendConfig): string | null {
+  return isOwnNode(config) && "url" in config ? serverHost(config.url) : null;
+}
+
 /** A stored Electrum address back into the three fields of the form.
     An IPv6 literal is full of colons, so the port is only ever what
     follows the closing bracket, or the single colon of a name or an
@@ -166,7 +191,13 @@ export function BackendSection({
   // Read from the stored backend and sent back with every save: the
   // core leaves it out while off, so a form that rebuilt the config
   // without it would turn it off each time the address is saved.
-  const [ownNode, setOwnNode] = useState(isOwnNode(seed));
+  // Held as the host it was said for, empty when said before any was
+  // typed: another host typed over it is not the user's node until they
+  // say so, and left on, the switch would have the live watch hand it
+  // up to 20 000 addresses.
+  const [ownHost, setOwnHost] = useState(() => ownNodeHost(seed));
+  const typedHost = serverHost(kind === "custom_esplora" ? esploraUrl : host);
+  const ownNode = ownHost !== null && (ownHost === "" || ownHost === typedHost);
   // Automatic through Tor: kept the same way, and kept while a named
   // server is tried in the list, so going back to Automatic finds it.
   const [overTor, setOverTor] = useState(isOverTor(seed));
@@ -226,7 +257,7 @@ export function BackendSection({
     setTls(electrum.tls);
     setTlsFollows(config.type !== "custom_electrum");
     setTlsNote(null);
-    setOwnNode(isOwnNode(config));
+    setOwnHost(ownNodeHost(config));
     setOverTor(isOverTor(config));
     setOnion(false);
     // `shown` reads the store as it stands, and the settings through
@@ -342,10 +373,8 @@ export function BackendSection({
       setScanError(null);
       clearRefusal();
       setOnion(backend.onion);
-      // Another server is not the user's node until they say so: left
-      // on, the switch would have the live watch hand it up to 20 000
-      // addresses. The stored server read again keeps it.
-      setOwnNode(isOwnNode(current) && "url" in current && current.url === backend.url);
+      // Only the stored server read again is still the user's node.
+      setOwnHost("url" in current && current.url === backend.url ? ownNodeHost(current) : null);
       if (backend.kind === "esplora") {
         setKind("custom_esplora");
         setEsploraUrl(backend.url);
@@ -681,7 +710,7 @@ export function BackendSection({
           <OwnNodeSwitch
             checked={ownNode}
             onChange={(on) => {
-              setOwnNode(on);
+              setOwnHost(on ? typedHost : null);
               clearRefusal();
             }}
           />
