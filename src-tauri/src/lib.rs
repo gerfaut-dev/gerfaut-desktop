@@ -332,7 +332,7 @@ pub struct PickedBackup {
 /// `network` is the one the wallet is about to be added on, which the
 /// first address shown is derived for.
 ///
-/// On a worker thread, like [`assemble_qr`]: a synchronous command runs
+/// On a worker thread: a synchronous command runs
 /// on the main thread, which also draws the window, and the input is
 /// whatever was pasted, a file of 64 KiB or a descriptor of a hundred
 /// keys among it. Reading it there froze the window for as long as the
@@ -371,20 +371,6 @@ async fn parse_backend(input: String) -> CommandResult<ScannedBackend> {
     .map_err(CommandError::from)
 }
 
-/// Assembles the QR frames scanned so far (plain, UR, BBQr). The core
-/// decodes every frame again at each call, and a synchronous command
-/// runs on the main thread: a code of a hundred parts made the window
-/// stutter while it was scanned. On a worker thread instead. The
-/// scanner itself sends each frame once to a scan the core holds
-/// ([`push_qr_frame`]); this one stays for scripts and tests.
-#[tauri::command]
-async fn assemble_qr(frames: Vec<String>) -> CommandResult<QrProgress> {
-    tauri::async_runtime::spawn_blocking(move || gerfaut_core::input::qr::assemble(&frames))
-        .await
-        .map_err(|e| internal(format!("the QR assembly did not finish: {e}")))?
-        .map_err(CommandError::from)
-}
-
 /// Opens a scan the core holds while the scanner is open, and gives the
 /// number its frames go under. The core bounds how many stay open, and
 /// lets the oldest go past them: on a worker thread, like
@@ -397,9 +383,10 @@ async fn open_qr_scan(scans: tauri::State<'_, Arc<QrScans>>) -> CommandResult<u3
         .map_err(|e| internal(format!("the QR scan did not open: {e}")))
 }
 
-/// One new frame of an open scan; where the scan stands after it, as
-/// [`assemble_qr`] says of every frame so far. On a worker thread, for
-/// the reason given there.
+/// One new frame (plain, UR, BBQr) of an open scan; where the scan
+/// stands after it. On a worker thread: a synchronous command runs on
+/// the main thread, and a code of a hundred parts made the window
+/// stutter while it was scanned.
 #[tauri::command]
 async fn push_qr_frame(
     scans: tauri::State<'_, Arc<QrScans>>,
@@ -1690,7 +1677,6 @@ pub fn run() {
             retry_open,
             parse_input,
             parse_backend,
-            assemble_qr,
             open_qr_scan,
             push_qr_frame,
             close_qr_scan,
@@ -1794,9 +1780,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        AppPages, CommandError, assemble_qr, bare_file_name, parse_backend, parse_input, push_frame,
-    };
+    use super::{AppPages, CommandError, bare_file_name, parse_backend, parse_input, push_frame};
     use gerfaut_core::error::CoreError;
 
     /// The webview goes to the app's own pages, under the scheme each
@@ -1972,24 +1956,6 @@ mod tests {
         assert_eq!(refused.kind, "invalid_input");
     }
 
-    /// The assembly runs off the main thread and answers as before.
-    #[test]
-    fn a_scanned_frame_is_assembled_on_a_worker() {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let plain = runtime
-            .block_on(assemble_qr(vec![
-                "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx".to_owned(),
-            ]))
-            .unwrap();
-        assert!(plain.complete);
-        assert_eq!(
-            plain.text.as_deref(),
-            Some("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx")
-        );
-        let refused = runtime.block_on(assemble_qr(Vec::new())).unwrap_err();
-        assert_eq!(refused.kind, "invalid_input");
-    }
-
     /// A scan the core holds takes one frame at a time, off the main
     /// thread, and answers what the assembly of every frame does; a
     /// scan closed takes none.
@@ -2008,12 +1974,11 @@ mod tests {
         let done = runtime.block_on(frame("B$HU02016364")).unwrap();
         assert_eq!(done.text.as_deref(), Some("abcd"));
         assert_eq!(
-            runtime
-                .block_on(assemble_qr(vec![
-                    "B$HU02006162".to_owned(),
-                    "B$HU02016364".to_owned()
-                ]))
-                .unwrap(),
+            gerfaut_core::input::qr::assemble(&[
+                "B$HU02006162".to_owned(),
+                "B$HU02016364".to_owned()
+            ])
+            .unwrap(),
             done
         );
         scans.close(scan);
