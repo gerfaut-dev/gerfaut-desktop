@@ -211,8 +211,7 @@ export function AllWallets({
 
 function AllWalletsFigure({ total }: { total: TotalBalance }) {
   const { masked, unit } = useUi();
-  // Asked only once a figure is on screen: a fiat value marks its
-  // source for the credit of the page.
+  // Asked only once a figure is on screen.
   const fiat = useFiatValue(total.total_sats);
   const behind = total.unsynced;
   return (

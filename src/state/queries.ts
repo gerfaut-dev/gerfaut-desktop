@@ -18,7 +18,6 @@ import type {
   PriceQuote,
   PriceRange,
   PriceReading,
-  PriceSource,
   Settings,
   SyncReport,
   WalletIconId,
@@ -435,8 +434,9 @@ export function torDown(error: unknown): boolean {
     success, with no error for anyone to see. */
 const PRICE_NETWORK_MODE = "always";
 
-/** The currencies and price sources the settings offer, and how often
-    the price is asked. The core's table: it only changes with the app. */
+/** The currencies the settings offer, where the price comes from, and
+    how often it is asked. The core's table: it only changes with the
+    app. */
 export function usePriceTable() {
   return useQuery({
     queryKey: keys.priceTable,
@@ -446,24 +446,22 @@ export function usePriceTable() {
 }
 
 /** The query key of the current price: what the price is asked by. */
-const priceKey = (source: PriceSource, currency: FiatCurrency) =>
-  ["price", source, currency] as const;
+const priceKey = (currency: FiatCurrency) => ["price", currency] as const;
 
-/** Current BTC price reading, by the currency and source of the
-    preferences, asked again at the core's cadence while fiat display
-    is on. The key carries what the price is asked by, which the store
-    only takes once the vault stored it: a new key is a price the core
-    asks by it.
+/** Current BTC price reading, in the currency of the preferences, asked
+    again at the core's cadence while fiat display is on. The key
+    carries that currency, which the store only takes once the vault
+    stored it: a new key is a price the core asks in it.
 
-    No retry here: a source that fails is answered by the core, which
-    keeps the last quote, spaces its asks and honours a rate limit. A
-    second request a second after a failure was a burst against that
-    very limit. */
+    No retry here: a source that fails is the core's to handle, which
+    asks the next one, keeps the last quote, spaces its asks and honours
+    a rate limit. A second request a second after a failure was a burst
+    against that very limit. */
 export function useFiatRate() {
-  const { fiatEnabled, fiatSource, fiatCurrency } = useUi();
+  const { fiatEnabled, fiatCurrency } = useUi();
   const every = usePriceTable().data?.refresh_secs;
   return useQuery({
-    queryKey: priceKey(fiatSource, fiatCurrency),
+    queryKey: priceKey(fiatCurrency),
     queryFn: () => ipc.fetchPrice(),
     enabled: fiatEnabled,
     networkMode: PRICE_NETWORK_MODE,
@@ -498,46 +496,44 @@ export function quoteOf(
   return reading.quote.currency === currency ? reading.quote : null;
 }
 
-/** The settings' "Try again": the source asked now, its reading put in
+/** The settings' "Try again": the sources asked now, their reading put in
     place of the current one. A call that fails leaves the reading
     before it. The key is taken when pressed, so a reading never lands
     under a currency chosen meanwhile. */
 export function useRetryPrice() {
   const client = useQueryClient();
-  const { fiatSource, fiatCurrency } = useUi();
+  const { fiatCurrency } = useUi();
   const mutation = useMutation({
     mutationFn: (_key: ReturnType<typeof priceKey>) => ipc.retryPrice(),
     onSuccess: (reading, key) => client.setQueryData(key, reading),
   });
   const retry = useCallback(
-    () => mutation.mutate(priceKey(fiatSource, fiatCurrency)),
-    [mutation.mutate, fiatSource, fiatCurrency],
+    () => mutation.mutate(priceKey(fiatCurrency)),
+    [mutation.mutate, fiatCurrency],
   );
   return { retry, isPending: mutation.isPending };
 }
 
 /** The series the price card may show. A refresh that fails keeps the
-    series before it in the cache: it stays on screen while it is the
-    chosen currency's and source's and younger than what the core keeps
-    a quote (`keep_secs`), and says it is `kept`, so the card can date
-    it. Older, it would read as today's price. */
+    series before it in the cache: it stays on screen while it is in the
+    chosen currency and younger than what the core keeps a quote
+    (`keep_secs`), and says it is `kept`, so the card can date it.
+    Older, it would read as today's price. */
 export function shownSeries(
   query: { isError: boolean; data: PriceHistory | undefined },
-  chosen: { currency: FiatCurrency; source: PriceSource },
+  currency: FiatCurrency,
   keepSecs: number | undefined,
   nowMs: number,
 ): { series: PriceHistory; kept: boolean } | null {
   const series = query.data;
-  if (!series || series.currency !== chosen.currency || series.source !== chosen.source) {
-    return null;
-  }
+  if (!series || series.currency !== currency) return null;
   if (!query.isError) return { series, kept: false };
   if (keepSecs === undefined || nowMs / 1000 - series.at >= keepSecs) return null;
   return { series, kept: true };
 }
 
-/** Price series for the overview chart, from the configured source in
-    the configured currency, which the core reads from the preferences.
+/** Price series for the overview chart, in the configured currency,
+    which the core reads from the preferences.
  *
  *  `enabled` is the fiat setting and nothing else. A price request is a
  *  request to a third party from this machine at the moment Gerfaut
@@ -546,9 +542,9 @@ export function shownSeries(
  *  because of exactly that, so the chart asks for nothing until the
  *  setting says yes. */
 export function usePriceHistory(range: PriceRange, enabled: boolean) {
-  const { fiatSource, fiatCurrency } = useUi();
+  const { fiatCurrency } = useUi();
   return useQuery({
-    queryKey: ["price-history", fiatSource, fiatCurrency, range],
+    queryKey: ["price-history", fiatCurrency, range],
     queryFn: () => ipc.fetchPriceHistory(range),
     enabled,
     networkMode: PRICE_NETWORK_MODE,

@@ -3,7 +3,6 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PreferencesChange, PriceReading, Settings, WalletMeta } from "./lib/ipc";
-import { openLink } from "./lib/links";
 import { useUi } from "./state/store";
 import {
   LASTING_TROUBLE,
@@ -15,7 +14,6 @@ import {
 } from "./test/fixtures";
 import {
   choose,
-  NO_REUSE,
   openSettings,
   PRICE_HISTORY,
   renderApp,
@@ -28,10 +26,6 @@ import {
   walletIpc,
   withFiat,
 } from "./test/app";
-
-vi.mock("./lib/links", () => ({
-  openLink: vi.fn(),
-}));
 
 beforeEach(resetApp);
 
@@ -89,8 +83,6 @@ describe("display settings", () => {
     renderApp(client);
     const user = userEvent.setup();
     expect(await screen.findAllByText("€150.00")).toHaveLength(2);
-    // The series is asked once the table says which ranges the source
-    // serves.
     expect(await screen.findByText("+11.1%")).toBeInTheDocument();
     expect(screen.queryByText(/^Updated /)).not.toBeInTheDocument();
 
@@ -105,11 +97,11 @@ describe("display settings", () => {
     expect(await screen.findByText(/^Updated [45] min ago$/)).toBeInTheDocument();
     expect(screen.getAllByText("€150.00")).toHaveLength(2);
     expect(screen.getByText("+11.1%")).toBeInTheDocument();
-    expect(screen.queryByText("The price source did not answer.")).not.toBeInTheDocument();
+    expect(screen.queryByText("The price sources did not answer.")).not.toBeInTheDocument();
 
     await openSettings(user, "General");
     expect(await screen.findByText(/^1 BTC =/)).toBeInTheDocument();
-    expect(screen.queryByText(/until it answers/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/until one answers/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 
@@ -147,15 +139,13 @@ describe("display settings", () => {
           "fetch_price_history",
           down
             ? Promise.reject({ kind: "network", message: "no route to host" })
-            : { ...PRICE_HISTORY, source: "mempool_space" },
+            : PRICE_HISTORY,
         ),
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderApp(client);
     const user = userEvent.setup();
     expect(await screen.findAllByText("€150.00")).toHaveLength(2);
-    // The series is asked once the table says which ranges the source
-    // serves.
     expect(await screen.findByText("+11.1%")).toBeInTheDocument();
 
     try {
@@ -169,7 +159,7 @@ describe("display settings", () => {
         void client.refetchQueries({ queryKey: ["price-history"] });
       });
       await waitFor(() => expect(screen.queryByText("€150.00")).not.toBeInTheDocument());
-      expect(await screen.findByText("The price source did not answer.")).toBeInTheDocument();
+      expect(await screen.findByText("The price sources did not answer.")).toBeInTheDocument();
       expect(screen.queryByText("+11.1%")).not.toBeInTheDocument();
       // Asked all the same: the core, not the webview, knows the network.
       expect(asked).toEqual(expect.arrayContaining(["fetch_price", "fetch_price_history"]));
@@ -177,7 +167,7 @@ describe("display settings", () => {
       await openSettings(user, "General");
       expect(
         await screen.findByText(
-          "mempool.space is not answering. Amounts show without fiat until it answers. You can also switch to CoinGecko.",
+          "The price sources are not answering. Amounts show without fiat until one answers.",
         ),
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
@@ -230,7 +220,6 @@ describe("display settings", () => {
     await screen.findByText("Bitcoin price");
     await user.click(sidebar().getByRole("button", { name: "Settings" }));
     expect(await screen.findByText("Shows the fiat value next to every amount.")).toBeInTheDocument();
-    expect(screen.getByText("Serves the fiat value and the overview price.")).toBeInTheDocument();
     expect(screen.queryByText(/expose this app's IP/)).not.toBeInTheDocument();
     for (const name of ["Light", "Dark", "System"]) {
       expect(screen.getByRole("radio", { name }).querySelector("svg")).not.toBeNull();
@@ -298,19 +287,13 @@ describe("display settings", () => {
     );
   });
 
-  it("offers every currency the core lists and keeps the source it answers", async () => {
-    // The core keeps a currency with a source that quotes it: picking
-    // one only CoinGecko publishes, with mempool.space on, answers
-    // CoinGecko.
-    let held = { ...PREFERENCES };
+  it("offers every currency the core lists, and says who prices the one chosen", async () => {
     const changes: PreferencesChange[] = [];
     walletIpc({
       set_preferences: (args) => {
         const change = args.change as PreferencesChange;
         changes.push(change);
-        held = { ...held, ...change };
-        if (held.fiat_currency === "inr") held = { ...held, price_source: "coingecko" };
-        return held;
+        return { ...PREFERENCES, ...change };
       },
     });
     renderApp();
@@ -319,195 +302,63 @@ describe("display settings", () => {
     await user.click(sidebar().getByRole("button", { name: "Settings" }));
 
     const currency = await screen.findByRole("combobox", { name: "Fiat currency" });
+    expect(
+      screen.getByText("mempool.space, then mempool.emzy.de if it does not answer."),
+    ).toBeInTheDocument();
     await user.click(currency);
     const list = await screen.findByRole("listbox", { name: "Fiat currency" });
     expect(within(list).getAllByRole("option")).toHaveLength(PRICE_TABLE.currencies.length);
-    // The ones every source quotes come first, under their own group,
-    // each with its plain name beside the code.
-    expect(within(list).getByText("Every source")).toBeInTheDocument();
-    expect(within(list).getByText("CoinGecko only")).toBeInTheDocument();
     expect(within(list).getByRole("option", { name: /JPY Japanese yen/ })).toBeInTheDocument();
-    expect(within(list).getByRole("option", { name: /NGN Nigerian naira/ })).toBeInTheDocument();
+    await user.click(within(list).getByRole("option", { name: /NGN Nigerian naira/ }));
 
-    // A shared currency leaves every source available, mempool.space
-    // first, as the core lists them.
-    await user.click(within(list).getByRole("option", { name: /^JPY/ }));
-    await waitFor(() => expect(useUi.getState().fiatCurrency).toBe("jpy"));
-    const sources = within(screen.getByRole("radiogroup", { name: "Price source" }));
-    expect(sources.getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
-      "mempool.space",
-      "CoinGecko",
-    ]);
-    expect(screen.getByRole("radio", { name: "mempool.space" })).toBeChecked();
-    await user.click(screen.getByRole("radio", { name: "CoinGecko" }));
-    await waitFor(() => expect(useUi.getState().fiatSource).toBe("coingecko"));
-    await user.click(screen.getByRole("radio", { name: "mempool.space" }));
-    await waitFor(() => expect(useUi.getState().fiatSource).toBe("mempool_space"));
-
-    await choose(user, "Fiat currency", "INR");
-    await waitFor(() => expect(useUi.getState().fiatCurrency).toBe("inr"));
-    // The screen takes the source the core kept, and asked for nothing
-    // but the currency.
-    expect(useUi.getState().fiatSource).toBe("coingecko");
-    expect(changes).toEqual([
-      { fiat_currency: "jpy" },
-      { price_source: "coingecko" },
-      { price_source: "mempool_space" },
-      { fiat_currency: "inr" },
-    ]);
-    expect(screen.getByRole("radio", { name: "mempool.space" })).toBeDisabled();
+    // One no source quotes: who converts it is said too.
     expect(
-      screen.getByText("CoinGecko is the only source that quotes INR."),
+      await screen.findByText(
+        "mempool.space, then mempool.emzy.de if it does not answer. NGN is converted from US dollars at the daily rate from Frankfurter.",
+      ),
     ).toBeInTheDocument();
+    expect(changes).toEqual([{ fiat_currency: "ngn" }]);
   });
 
-  /** CoinGecko's terms ask for its credit close to its data, as a
-      link to its site. One mechanism for every screen: whatever shows
-      a price or an amount it priced marks it, and one slot per layer,
-      under the page or in a modal, shows the credit once. mempool.space
-      asks for none. */
-  describe("the price credit", () => {
+  /** Who prices the amounts is said in the settings, and nowhere on the
+      wallet's screens. */
+  it("names no price source on the wallet's screens", async () => {
     const wallet: WalletMeta = { ...WALLET, network: "mainnet" };
-    const onMainnet = (
-      preferences: Partial<Settings["preferences"]> = {},
-      overrides: Record<string, (args: Record<string, unknown>) => unknown> = {},
-    ) =>
-      walletIpc({
-        get_settings: () => ({
-          ...SETTINGS,
-          active_network: "mainnet",
-          preferences: { ...PREFERENCES, fiat: true, ...preferences },
-        }),
-        list_wallets: () => [wallet],
-        wallet_snapshot: () => ({ ...SNAPSHOT, meta: wallet }),
-        ...overrides,
-      });
-    const credits = () => screen.queryAllByRole("button", { name: "Powered by CoinGecko" });
-
-    it("shows once a screen, as a link, only for CoinGecko", async () => {
-      onMainnet();
-      renderApp();
-      const user = userEvent.setup();
-      expect(await screen.findByText("+11.1%")).toBeInTheDocument();
-      expect(credits()).toHaveLength(0);
-
-      await openSettings(user, "General");
-      expect(await screen.findByText(/^1 BTC =/)).toBeInTheDocument();
-      expect(credits()).toHaveLength(0);
-      await user.click(screen.getByRole("radio", { name: "CoinGecko" }));
-      await waitFor(() => expect(credits()).toHaveLength(1));
-      // Under the page, after the rate it credits.
-      expect(screen.getByText(/^1 BTC =/).compareDocumentPosition(credits()[0])).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-
-      for (const page of ["Overview", "Transactions", "UTXOs", "Receive"]) {
-        await user.click(sidebar().getByRole("button", { name: page }));
-        await waitFor(() => expect(credits(), page).toHaveLength(1));
-      }
-
-      // The link opens in the browser, by the app's command and nothing else.
-      await user.click(credits()[0]);
-      expect(openLink).toHaveBeenLastCalledWith("https://www.coingecko.com");
+    walletIpc({
+      get_settings: () => ({
+        ...SETTINGS,
+        active_network: "mainnet",
+        preferences: { ...PREFERENCES, fiat: true },
+      }),
+      list_wallets: () => [wallet],
+      wallet_snapshot: () => ({ ...SNAPSHOT, meta: wallet }),
+      tx_detail: () => ({
+        summary: SNAPSHOT.txs[0],
+        inputs: [],
+        outputs: [],
+        vsize: 141,
+        fee_rate_sat_vb: 1.5,
+        extras: null,
+        reused_addresses: [],
+      }),
     });
-
-    it("stays in the modal over the page, never twice", async () => {
-      onMainnet(
-        { price_source: "coingecko" },
-        {
-          tx_detail: () => ({
-            summary: SNAPSHOT.txs[0],
-            inputs: [],
-            outputs: [],
-            vsize: 141,
-            fee_rate_sat_vb: 1.5,
-            extras: null,
-            reused_addresses: [],
-          }),
-        },
-      );
-      renderApp();
-      const user = userEvent.setup();
-      await screen.findByRole("navigation", { name: "Navigation" });
-      await user.click(sidebar().getByRole("button", { name: "Transactions" }));
-      await waitFor(() => expect(credits()).toHaveLength(1));
-      await user.click(screen.getAllByRole("button", { name: /Received|Sent/ })[0]);
-      const dialog = await screen.findByRole("dialog", { name: "Transaction" });
-      await waitFor(() => expect(within(dialog).getAllByRole("button", { name: "Powered by CoinGecko" })).toHaveLength(1));
-      expect(credits()).toHaveLength(1);
-    });
-
-    it("credits no figure that is not on screen", async () => {
-      // The series failed and the amounts are hidden: no price shows.
-      onMainnet(
-        { price_source: "coingecko", masked: true },
-        { fetch_price_history: () => Promise.reject({ kind: "network", message: "timed out" }) },
-      );
-      renderApp();
-      const user = userEvent.setup();
-      expect(await screen.findByText("The price source did not answer.")).toBeInTheDocument();
-      expect(credits()).toHaveLength(0);
-
-      // Shown again, the amounts are credited.
-      useUi.setState({ masked: false });
-      await user.click(sidebar().getByRole("button", { name: "Overview" }));
-      await waitFor(() => expect(credits()).toHaveLength(1));
-    });
-
-    it("credits nothing under a UTXO list that failed", async () => {
-      onMainnet({ price_source: "coingecko" }, { utxos: () => Promise.reject({ kind: "sync", message: "no backend" }) });
-      renderApp();
-      const user = userEvent.setup();
-      await screen.findByRole("navigation", { name: "Navigation" });
-      await user.click(sidebar().getByRole("button", { name: "UTXOs" }));
-      expect(await screen.findAllByText(/no backend/i)).not.toHaveLength(0);
-      expect(credits()).toHaveLength(0);
-    });
-
-    it("credits a funded address only once it is unfolded", async () => {
-      const row = (index: number, balance: number) => ({
-        index,
-        address: `bc1qaddress${index}`,
-        used: balance > 0,
-        balance_sats: balance,
-      });
-      onMainnet(
-        { price_source: "coingecko" },
-        {
-          address_list: () => ({
-            external: [0, 1, 2, 3, 4, 5].map((i) => row(i, 0)).concat(row(6, 150_000)),
-            internal: [],
-            truncated: false,
-            reuse: NO_REUSE,
-          }),
-        },
-      );
-      renderApp();
-      const user = userEvent.setup();
-      await screen.findByRole("navigation", { name: "Navigation" });
-      await user.click(sidebar().getByRole("button", { name: "Receive" }));
-      await user.click(await screen.findByRole("button", { name: /Show all 7/ }));
-      await waitFor(() => expect(credits()).toHaveLength(1));
-      await user.click(screen.getByRole("button", { name: /Show less/ }));
-      await waitFor(() => expect(credits()).toHaveLength(0));
-    });
-
-    it("credits the real price on a test network, not its zero", async () => {
-      walletIpc({
-        get_settings: () => ({
-          ...SETTINGS,
-          preferences: { ...PREFERENCES, fiat: true, price_source: "coingecko" },
-        }),
-      });
-      renderApp();
-      const user = userEvent.setup();
-      // The price on the overview is the real one, credited.
-      await waitFor(() => expect(credits()).toHaveLength(1));
-      // A signet wallet's amounts are zero in euros: no price behind them.
-      await user.click(sidebar().getByRole("button", { name: "Transactions" }));
-      expect(await screen.findByText("€0.00")).toBeInTheDocument();
-      expect(credits()).toHaveLength(0);
-    });
+    renderApp();
+    const user = userEvent.setup();
+    // The price of these screens comes from mempool.emzy.de.
+    const named = () => screen.queryByText(/emzy|frankfurter|coingecko|powered by/i);
+    expect(await screen.findByText("+11.1%")).toBeInTheDocument();
+    expect(await screen.findAllByText("€150.00")).not.toHaveLength(0);
+    expect(named()).not.toBeInTheDocument();
+    for (const page of ["Transactions", "UTXOs", "Receive"]) {
+      await user.click(sidebar().getByRole("button", { name: page }));
+      expect(await screen.findAllByText("€150.00"), page).not.toHaveLength(0);
+      expect(named(), page).not.toBeInTheDocument();
+    }
+    await user.click(sidebar().getByRole("button", { name: "Transactions" }));
+    await user.click(screen.getAllByRole("button", { name: /Received|Sent/ })[0]);
+    const dialog = await screen.findByRole("dialog", { name: "Transaction" });
+    expect(await within(dialog).findAllByText(/€/)).not.toHaveLength(0);
+    expect(named()).not.toBeInTheDocument();
   });
 
   it("saves the shared gap limit from settings", async () => {

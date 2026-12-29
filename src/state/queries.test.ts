@@ -63,38 +63,31 @@ describe("the price series the card may show", () => {
   const SERIES: PriceHistory = {
     points: [{ t: 1_750_000_000, rate: 92_000 }],
     currency: "eur",
-    source: "coingecko",
     range: "month",
     at: 1_750_000_000,
   };
-  const chosen = { currency: "eur", source: "coingecko" } as const;
   const at = (secondsLater: number) => (SERIES.at + secondsLater) * 1000;
 
   it("is the series, not kept, while its refresh went through", () => {
-    expect(shownSeries({ isError: false, data: SERIES }, chosen, KEEP, at(60))).toEqual({
+    expect(shownSeries({ isError: false, data: SERIES }, "eur", KEEP, at(60))).toEqual({
       series: SERIES,
       kept: false,
     });
   });
 
   it("is the series before a failed refresh, marked kept", () => {
-    expect(shownSeries({ isError: true, data: SERIES }, chosen, KEEP, at(KEEP - 1))).toEqual({
+    expect(shownSeries({ isError: true, data: SERIES }, "eur", KEEP, at(KEEP - 1))).toEqual({
       series: SERIES,
       kept: true,
     });
   });
 
   it("is none once the kept series is as old as the core keeps a quote", () => {
-    expect(shownSeries({ isError: true, data: SERIES }, chosen, KEEP, at(KEEP))).toBeNull();
+    expect(shownSeries({ isError: true, data: SERIES }, "eur", KEEP, at(KEEP))).toBeNull();
   });
 
-  it("is none in another currency or from another source than chosen", () => {
-    expect(
-      shownSeries({ isError: false, data: SERIES }, { ...chosen, currency: "usd" }, KEEP, at(60)),
-    ).toBeNull();
-    expect(
-      shownSeries({ isError: true, data: SERIES }, { ...chosen, source: "mempool_space" }, KEEP, at(60)),
-    ).toBeNull();
+  it("is none in another currency than the one chosen", () => {
+    expect(shownSeries({ isError: false, data: SERIES }, "usd", KEEP, at(60))).toBeNull();
   });
 });
 

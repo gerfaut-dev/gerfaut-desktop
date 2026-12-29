@@ -48,7 +48,7 @@ beforeEach(() => {
     if (cmd === "retry_price") return retry();
     return undefined;
   });
-  useUi.setState({ fiatEnabled: true, fiatCurrency: "eur", fiatSource: "mempool_space", masked: false });
+  useUi.setState({ fiatEnabled: true, fiatCurrency: "eur", masked: false });
 });
 
 afterEach(() => clearMocks());
@@ -77,7 +77,7 @@ async function next(client: QueryClient, value: PriceReading) {
 }
 
 const fiat = () => screen.getByTestId("fiat").textContent;
-const note = () => screen.queryByText(/until (it answers|Tor is back)\./);
+const note = () => screen.queryByText(/until (one answers|Tor is back)\./);
 
 describe("the price after a source failure", () => {
   /** What a 0.1.0 user saw: one failed refresh, a 429 or a timeout,
@@ -100,7 +100,7 @@ describe("the price after a source failure", () => {
     expect(fiat()).toBe(FIAT);
     expect(
       screen.getByText(
-        "mempool.space is not answering. Amounts use the last price until it answers. You can also switch to CoinGecko.",
+        "The price sources are not answering. Amounts use the last price until one answers.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
@@ -127,7 +127,7 @@ describe("the price after a source failure", () => {
     renderSettings();
     expect(
       await screen.findByText(
-        "mempool.space is not answering. Amounts show without fiat until it answers. You can also switch to CoinGecko.",
+        "The price sources are not answering. Amounts show without fiat until one answers.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/^1 BTC =/)).not.toBeInTheDocument();
@@ -135,13 +135,13 @@ describe("the price after a source failure", () => {
     expect(fiat()).toBe("no fiat");
   });
 
-  /** The source named its wait: a button would only be refused. */
-  it("says when the core asks a rate-limited source again, with no button", async () => {
+  /** They named their wait: a button would only be refused. */
+  it("says when the core asks rate-limited sources again, with no button", async () => {
     reading = kept(aged(3), lasting("rate_limited", 150));
     const client = renderSettings();
     expect(
       await screen.findByText(
-        "mempool.space is limiting requests from this connection. Amounts use the last price until it answers. Gerfaut asks again in 3 min.",
+        "The price sources are limiting requests from this connection. Amounts use the last price until one answers. Gerfaut asks again in 3 min.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
@@ -150,20 +150,19 @@ describe("the price after a source failure", () => {
     expect(screen.getByText(/Gerfaut asks again in a minute\.$/)).toBeInTheDocument();
   });
 
-  it("offers no other source for a currency only one source quotes", async () => {
-    useUi.setState({ fiatCurrency: "inr", fiatSource: "coingecko" });
+  it("tells a refusal from silence", async () => {
     reading = { state: "missing", trouble: lasting("refused") };
     renderSettings();
     expect(
       await screen.findByText(
-        "CoinGecko refused the request. Amounts show without fiat until it answers.",
+        "The price sources refused the request. Amounts show without fiat until one answers.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  /** No other source helps: Tor is the route, not the source. */
-  it("waits for Tor, not for the source, when Tor is missing", async () => {
+  /** Tor is the route, not a source. */
+  it("waits for Tor, not for a source, when Tor is missing", async () => {
     reading = { state: "missing", trouble: lasting("tor") };
     renderSettings();
     expect(
@@ -206,7 +205,7 @@ describe("Try again", () => {
     await user.click(await screen.findByRole("button", { name: "Try again" }));
 
     expect(await screen.findByRole("button", { name: "Try again" })).toBeEnabled();
-    expect(screen.getByText(/^mempool\.space is not answering\./)).toBeInTheDocument();
+    expect(screen.getByText(/^The price sources are not answering\./)).toBeInTheDocument();
     expect(fiat()).toBe("no fiat");
   });
 });

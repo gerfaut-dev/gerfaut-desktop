@@ -82,7 +82,7 @@ function open(detail: TxDetail = DETAIL, network: Network = "signet") {
       return fresh({
         rate: RATE,
         currency: "eur",
-        source: "coingecko",
+        source: "mempool_space",
         at: MINED_AT,
       });
     }
@@ -256,17 +256,12 @@ describe("TxDetailModal", () => {
   it("counts a line in the chosen unit only, never in fiat", async () => {
     // Nobody can tell whether a fiat figure beside an output is the
     // value on the day of the transaction or the value today.
-    useUi.setState({ fiatEnabled: true, fiatCurrency: "eur", fiatSource: "coingecko" });
+    useUi.setState({ fiatEnabled: true, fiatCurrency: "eur" });
     open(DETAIL, "mainnet");
     // The panel on top carries one, so the quote really did arrive.
     expect(
       await screen.findByText(formatFiat(-150_210, RATE, "eur", "mainnet")),
     ).toBeInTheDocument();
-    // Credited once, in the modal's own slot.
-    const dialog = screen.getByRole("dialog", { name: "Transaction" });
-    expect(
-      await within(dialog).findAllByRole("button", { name: "Powered by CoinGecko" }),
-    ).toHaveLength(1);
     const outputs = within(screen.getByRole("region", { name: "Outputs" }));
     expect(outputs.getByText("0.00150000 BTC")).toBeInTheDocument();
     expect(
@@ -275,15 +270,13 @@ describe("TxDetailModal", () => {
   });
 
   it("values a test network's payment at zero in the chosen currency", async () => {
-    useUi.setState({ fiatEnabled: true, fiatCurrency: "eur", fiatSource: "coingecko" });
+    useUi.setState({ fiatEnabled: true, fiatCurrency: "eur" });
     open();
     const hero = within(await screen.findByRole("region", { name: "Summary" }));
     expect(await hero.findByText("€0.00")).toBeInTheDocument();
     expect(
       hero.queryByText(formatFiat(-150_210, RATE, "eur", "mainnet")),
     ).not.toBeInTheDocument();
-    // No source priced that zero.
-    expect(screen.queryByText("Powered by CoinGecko")).not.toBeInTheDocument();
   });
 
   it("reads in the order the questions come in", async () => {

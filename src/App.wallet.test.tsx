@@ -415,7 +415,7 @@ describe("overview", () => {
     expect(
       await screen.findByText("Tor is not available, so no price was asked."),
     ).toBeInTheDocument();
-    expect(screen.queryByText("The price source did not answer.")).not.toBeInTheDocument();
+    expect(screen.queryByText("The price sources did not answer.")).not.toBeInTheDocument();
   });
 
   it("charts the wallet balance over its life", async () => {

@@ -1,9 +1,8 @@
 import { Coins, Monitor, Moon, Sun, SunMoon } from "lucide-react";
 import { Button } from "../../components/Button";
 import { Notice } from "../../components/Notice";
-import { useCreditFor } from "../../components/PriceCredit";
 import { Select } from "../../components/Select";
-import type { CurrencyReach, PriceSource, PriceTrouble } from "../../lib/ipc";
+import type { CurrencyEntry, PriceTable, PriceTrouble } from "../../lib/ipc";
 import { formatCurrency, relativeTime } from "../../lib/format";
 import {
   priceReading,
@@ -17,13 +16,6 @@ import { useUi } from "../../state/store";
 import type { ThemePref } from "../../state/store";
 import { SectionCard, Segmented, SettingRow, Toggle } from "./primitives";
 
-/** The heading each currency is listed under: how many sources quote
-    it, as the core's table says. */
-const REACH_GROUP: Record<CurrencyReach, string> = {
-  every: "Every source",
-  coingecko_only: "CoinGecko only",
-};
-
 /** How the app reads: amounts and theme. */
 export function GeneralSection() {
   return (
@@ -34,7 +26,7 @@ export function GeneralSection() {
   );
 }
 
-/** Unit, fiat value, currency and price source: how amounts read. */
+/** Unit, fiat value and currency: how amounts read. */
 function DisplayCard() {
   const {
     unit,
@@ -43,14 +35,10 @@ function DisplayCard() {
     setFiatEnabled,
     fiatCurrency,
     setFiatCurrency,
-    fiatSource,
-    setFiatSource,
   } = useUi();
-  // What is on offer, in the core's order: the currencies with the
-  // sources that quote each, and the sources by name.
+  // What is on offer, in the core's order.
   const table = usePriceTable().data;
   const chosen = table?.currencies.find((entry) => entry.currency === fiatCurrency);
-  const quotedBy = chosen?.sources ?? [];
 
   return (
     <SectionCard icon={<Coins size={20} strokeWidth={1.5} />} title="Display">
@@ -88,37 +76,25 @@ function DisplayCard() {
               value: entry.currency,
               label: entry.code,
               hint: entry.name,
-              group: REACH_GROUP[entry.reach],
             }))}
           />
         </SettingRow>
-        <div>
-          <SettingRow
-            title="Price source"
-            hint="Serves the fiat value and the overview price."
-          >
-            <Segmented
-              label="Price source"
-              value={fiatSource}
-              onChange={setFiatSource}
-              options={(table?.sources ?? []).map((entry) => ({
-                value: entry.source,
-                label: entry.label,
-                disabled: !quotedBy.includes(entry.source),
-              }))}
-            />
-          </SettingRow>
-          {chosen?.reach === "coingecko_only" && (
-            <p className="mt-1.5 font-ui text-xs text-muted">
-              CoinGecko is the only source that quotes{" "}
-              {chosen.code}.
-            </p>
-          )}
-        </div>
+        {table && <SettingRow title="Price source" hint={sourceText(table, chosen)} />}
         {fiatEnabled && <RatePreview />}
       </div>
     </SectionCard>
   );
+}
+
+/** Who gives the price, in the order they are asked, and for a currency
+    they do not quote who gives its exchange rate: whoever is named here
+    is who a request goes to. */
+function sourceText(table: PriceTable, chosen: CurrencyEntry | undefined): string {
+  const sources = table.sources.map((entry) => entry.label).join(", then ");
+  const asked = `${sources} if it does not answer.`;
+  return chosen?.converted
+    ? `${asked} ${chosen.code} is converted from US dollars at the daily rate from ${table.rates_label}.`
+    : asked;
 }
 
 /** The theme: light by default, dark, or the system's. */
@@ -163,10 +139,8 @@ function RatePreview() {
   // rule. A kept quote reads like a fresh one, its age growing from
   // `quote.at`: one failure says nothing, the core keeps the price.
   const quote = quoteOf(reading, fiatCurrency);
-  // The rate on screen is the source's: the screen credits it.
-  useCreditFor(quote?.source);
-  // Only a trouble the core calls lasting is said: two failures in a
-  // row, or Tor missing.
+  // Only a trouble the core calls lasting is said: two rounds in a row
+  // without a price, or Tor missing.
   const trouble =
     reading && reading.state !== "fresh" && reading.trouble.lasting ? reading.trouble : null;
   return (
@@ -186,8 +160,8 @@ function RatePreview() {
   );
 }
 
-/** What a source that keeps failing means for the amounts, and what
-    the person can do about it. */
+/** What sources that keep failing mean for the amounts, and what the
+    person can do about it. */
 function PriceTroubleNote({
   trouble,
   kept,
@@ -198,32 +172,21 @@ function PriceTroubleNote({
   kept: boolean;
   nowMs: number;
 }) {
-  const { fiatCurrency, fiatSource } = useUi();
-  const table = usePriceTable().data;
   const { retry, isPending } = useRetryPrice();
-  const label = (source: PriceSource) =>
-    table?.sources.find((entry) => entry.source === source)?.label ?? "The price source";
-  const other = table?.currencies
-    .find((entry) => entry.currency === fiatCurrency)
-    ?.sources.find((source) => source !== fiatSource);
-  const name = label(fiatSource);
-  const tor = trouble.kind === "tor";
-  const until = tor ? "until Tor is back." : "until it answers.";
+  const until = trouble.kind === "tor" ? "until Tor is back." : "until one answers.";
   const sentences = [
     {
-      rate_limited: `${name} is limiting requests from this connection.`,
-      unreachable: `${name} is not answering.`,
-      refused: `${name} refused the request.`,
+      rate_limited: "The price sources are limiting requests from this connection.",
+      unreachable: "The price sources are not answering.",
+      refused: "The price sources refused the request.",
       tor: "Tor is not available, so no price was asked.",
     }[trouble.kind],
     kept ? `Amounts use the last price ${until}` : `Amounts show without fiat ${until}`,
   ];
   if (trouble.kind === "rate_limited") {
-    // The source named its wait: asking sooner would only be refused,
-    // so the note says when the core asks, and offers no button.
+    // They named their wait: asking sooner would only be refused, so
+    // the note says when the core asks, and offers no button.
     sentences.push(`Gerfaut asks again ${waitText(trouble.next_try, nowMs)}.`);
-  } else if (!tor && other !== undefined) {
-    sentences.push(`You can also switch to ${label(other)}.`);
   }
   return (
     // No live region: the note comes on its own after two failures, and

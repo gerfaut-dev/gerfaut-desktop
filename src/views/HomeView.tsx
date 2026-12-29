@@ -13,7 +13,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Balance, ListAmount } from "../components/Amount";
-import { useCreditFor } from "../components/PriceCredit";
 import { BalanceChart } from "../components/BalanceChart";
 import { CoverageBadge } from "../components/CoverageBadge";
 import { SyncGlyph } from "../components/SyncIndicator";
@@ -515,38 +514,28 @@ function LinkRow({
   );
 }
 
+/** The ranges of the price card. No "max": a lifetime of price says
+    nothing at a glance. */
+const CARD_RANGES: PriceRange[] = ["day", "week", "month", "year"];
+
 function PriceCard() {
-  const { fiatEnabled, fiatSource, fiatCurrency, priceRange, setPriceRange } = useUi();
-  // The ranges the source serves, as the core's table lists them. The
-  // compact widget offers no "max": a lifetime of price says nothing at
-  // a glance.
+  const { fiatEnabled, fiatCurrency, priceRange, setPriceRange } = useUi();
   const table = usePriceTable().data;
-  const served = table?.sources.find((entry) => entry.source === fiatSource)?.ranges ?? [];
-  const ranges: PriceRange[] = served.filter((range) => range !== "max");
-  const range = ranges.includes(priceRange) ? priceRange : (ranges[0] ?? "month");
-  // Fiat off means silent: the card used to ask CoinGecko for a year of
-  // price at every launch whatever the setting said, which tells a
-  // third party this machine opened a bitcoin wallet just now.
-  // Asked once the ranges are known, so the range asked for is one the
-  // source serves, and the series is asked once.
-  const history = usePriceHistory(range, fiatEnabled && table !== undefined);
+  const range = CARD_RANGES.includes(priceRange) ? priceRange : "month";
+  // Fiat off means silent: the card used to ask for a year of price at
+  // every launch whatever the setting said, which tells a third party
+  // this machine opened a bitcoin wallet just now.
+  const history = usePriceHistory(range, fiatEnabled);
   const now = useNow();
   // A refresh that failed keeps the series before it on screen, dated,
   // while it is younger than what the core keeps a quote; older, its
   // last point would read as today's price.
-  const shown = shownSeries(
-    history,
-    { currency: fiatCurrency, source: fiatSource },
-    table?.keep_secs,
-    now,
-  );
+  const shown = shownSeries(history, fiatCurrency, table?.keep_secs, now);
   const answer = shown?.series;
   const points = answer?.points ?? [];
   const first = points[0];
   const last = points[points.length - 1];
   const arrive = useSwap(last === undefined);
-  // The price on screen is the source's: the screen credits it.
-  useCreditFor(fiatEnabled && last ? answer?.source : null);
   const change = first && last ? ((last.rate - first.rate) / first.rate) * 100 : null;
 
   if (!fiatEnabled) {
@@ -571,7 +560,7 @@ function PriceCard() {
           value={range}
           onValueChange={(next) => setPriceRange(next as PriceRange)}
         >
-          {ranges.map((option) => (
+          {CARD_RANGES.map((option) => (
             <RadioGroupItem key={option} value={option} tone="quiet">
               {RANGE_LABEL[option]}
             </RadioGroupItem>
@@ -609,7 +598,7 @@ function PriceCard() {
             ? "Loading…"
             : torDown(history.error)
               ? "Tor is not available, so no price was asked."
-              : "The price source did not answer."}
+              : "The price sources did not answer."}
         </p>
       )}
     </Card>

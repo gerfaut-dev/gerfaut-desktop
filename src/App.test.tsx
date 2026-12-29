@@ -857,8 +857,8 @@ describe("the app lock", () => {
     const kept = client.getQueryData<Settings>(["settings"]);
     expect(kept?.app_lock).toEqual(LOCKED.app_lock);
     expect(kept?.electrum_certs).toEqual({});
-    // The constants of the build stay: the currency and source menus,
-    // the ranges of the price card, come back with the screen.
+    // The constants of the build stay: the currency menu and the price
+    // source come back with the screen.
     expect(client.getQueryData(["price-table"])).toEqual(PRICE_TABLE);
     expect(client.getQueryData(["live-limits"])).toEqual(limits);
   });

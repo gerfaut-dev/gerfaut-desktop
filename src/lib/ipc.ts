@@ -923,16 +923,14 @@ export type BackendCheck =
     }
   | { outcome: "cancelled" };
 
-export type PriceSource = "mempool_space" | "coingecko";
+/** Who quotes the price, mirroring `PriceSource`: named in the settings
+    alone. */
+export type PriceSource = "mempool_space" | "mempool_emzy";
 
 /** A display currency, by the identifier gerfaut-core names it with
-    (`eur`, `try`...): the list on offer, its order, the names and which
-    source quotes what are the core's, in `PriceTable`. Its ISO code is
-    the identifier in capitals. */
+    (`eur`, `try`...): the list on offer, its order and the names are the
+    core's, in `PriceTable`. Its ISO code is the identifier in capitals. */
 export type FiatCurrency = string;
-
-/** How many sources quote a currency, mirroring `CurrencyReach`. */
-export type CurrencyReach = "every" | "coingecko_only";
 
 /** One currency of the table, mirroring `CurrencyEntry`. */
 export interface CurrencyEntry {
@@ -941,39 +939,32 @@ export interface CurrencyEntry {
   code: string;
   /** Its English name, read beside the code. */
   name: string;
-  reach: CurrencyReach;
-  /** The sources that quote it, in display order. */
-  sources: PriceSource[];
+  /** Whether its price is the one in dollars at the day's exchange
+      rate, no source quoting it. */
+  converted: boolean;
 }
 
 /** One price source of the table, mirroring `SourceEntry`. */
 export interface SourceEntry {
   source: PriceSource;
   label: string;
-  /** The chart ranges it serves without a key, shortest first. */
-  ranges: PriceRange[];
-  /** What its terms ask to be shown with its data, or null: once on
-      each screen that shows a price or an amount it priced. */
-  credit: Credit | null;
 }
 
-/** The credit a price source asks for, mirroring `Credit`: its words,
-    and the page they link to. */
-export interface Credit {
-  text: string;
-  url: string;
-}
-
-/** What the settings offer for the fiat value, and how often its price
-    is asked, mirroring `PriceTable` in gerfaut-core. */
+/** What the settings offer for the fiat value, where its price comes
+    from and how often it is asked, mirroring `PriceTable` in
+    gerfaut-core. */
 export interface PriceTable {
-  /** In display order: the ones every source quotes first. */
+  /** In display order: the ones the sources quote first. */
   currencies: CurrencyEntry[];
+  /** In the order they are asked, the next only when those before it
+      gave no price. */
   sources: SourceEntry[];
+  /** Who gives the exchange rate of a converted currency. */
+  rates_label: string;
   /** Seconds from one price to the next while the fiat value is on. */
   refresh_secs: number;
-  /** How long the core keeps a quote standing in for a source that
-      fails, in seconds: what an answer kept on screen may be aged. */
+  /** How long the core keeps a quote standing in while no source gives
+      a price, in seconds: what an answer kept on screen may be aged. */
   keep_secs: number;
 }
 
@@ -984,8 +975,6 @@ export interface Preferences {
   masked: boolean;
   fiat: boolean;
   fiat_currency: FiatCurrency;
-  /** Always one that quotes `fiat_currency`: the core sees to it. */
-  price_source: PriceSource;
   notify_new_tx: boolean;
   /** Whether this device says the timelocks that come near. */
   notify_timelocks: boolean;
@@ -1005,22 +994,22 @@ export interface PriceQuote {
 }
 
 /** The price as the screens should show it, mirroring `PriceReading`.
-    A source that fails is not an error: the core keeps its last quote
-    a while (`kept`, its age in `quote.at`), and says why. */
+    Sources that fail are not an error: the core keeps the last quote a
+    while (`kept`, its age in `quote.at`), and says why. */
 export type PriceReading =
   | { state: "fresh"; quote: PriceQuote }
   | { state: "kept"; quote: PriceQuote; trouble: PriceTrouble }
   | { state: "missing"; trouble: PriceTrouble };
 
-/** Why the source failed, mirroring `PriceTrouble`. */
+/** Why no source gives a price, mirroring `PriceTrouble`. */
 export interface PriceTrouble {
   kind: TroubleKind;
-  /** Unix seconds of the first failure in a row. */
+  /** Unix seconds of the first round in a row without a price. */
   since: number;
-  /** Unix seconds before which the core does not ask the source again. */
+  /** Unix seconds before which the core asks no one again. */
   next_try: number;
-  /** Whether the screens say it: two failures in a row, or Tor
-      missing. A single failure is quiet. */
+  /** Whether the screens say it: two rounds in a row without a price,
+      or Tor missing. A single one is quiet. */
   lasting: boolean;
 }
 
@@ -1038,7 +1027,6 @@ export interface PricePoint {
 export interface PriceHistory {
   points: PricePoint[];
   currency: FiatCurrency;
-  source: PriceSource;
   range: PriceRange;
   at: number;
 }
@@ -1580,10 +1568,10 @@ export const ipc = {
   setPreferences: (change: PreferencesChange) =>
     invoke<Preferences>("set_preferences", { change }),
   priceTable: () => invoke<PriceTable>("price_table"),
-  /** In the currency and from the source of the preferences. */
+  /** In the currency of the preferences. */
   fetchPrice: () => invoke<PriceReading>("fetch_price"),
-  /** A person's "Try again": the source is asked now, unless it asked
-      to wait itself. */
+  /** A person's "Try again": the sources are asked now, but for one
+      that asked to wait itself. */
   retryPrice: () => invoke<PriceReading>("retry_price"),
   fetchPriceHistory: (range: PriceRange) =>
     invoke<PriceHistory>("fetch_price_history", { range }),
