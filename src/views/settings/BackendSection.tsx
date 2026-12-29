@@ -12,6 +12,7 @@ import { OnionIcon } from "../../components/icons/OnionIcon";
 import { CardFoot } from "../../components/Strip";
 import { NETWORK_LABEL, groupThousands } from "../../lib/format";
 import { PRIVATE_KEY_NOT_A_SERVER, ipc, isKind, materialRefusal } from "../../lib/ipc";
+import { hostLooksLikeKey } from "../../lib/typedKey";
 import type { BackendCheck, BackendConfig, Network, PublicServer, Settings } from "../../lib/ipc";
 import {
   cancelBackendTest,
@@ -52,6 +53,31 @@ export const NOT_THROUGH_TOR =
   "This server is reached without Tor. Only Automatic goes through it.";
 
 // --- electrum url helpers ----------------------------------------------
+
+/** The machine a typed address names, whatever its scheme, port, path,
+    case or final dot; empty while there is none. */
+function serverHost(typed: string): string {
+  const authority =
+    typed
+      .trim()
+      .toLowerCase()
+      .replace(/^.*?:\/\//, "")
+      .split(/[/?#]/)[0]
+      ?.split("@")
+      .pop() ?? "";
+  // An IPv6 address holds colons of its own, in brackets or not: only a
+  // lone one sets a port apart.
+  const host =
+    /^\[(.*)\]/.exec(authority)?.[1] ??
+    (authority.split(":").length === 2 ? authority.replace(/:.*$/, "") : authority);
+  return host.replace(/\.$/, "");
+}
+
+/** The host a backend is declared the user's own node for, null while
+    it is not. */
+function ownNodeHost(config: BackendConfig): string | null {
+  return isOwnNode(config) && "url" in config ? serverHost(config.url) : null;
+}
 
 /** A stored Electrum address back into the three fields of the form.
     An IPv6 literal is full of colons, so the port is only ever what
@@ -100,6 +126,13 @@ export function isPlainElectrum(host: string, tls: boolean): boolean {
   return !tls && !isOnionHost(host);
 }
 
+/** Words in an address may be a seed phrase with a typo, which the core
+    refuses for its spaces. */
+const WORDS = /\s|%20/;
+/** What a host that looks like a key is refused with: the core's words
+    would quote it. */
+const NOT_A_SERVER = "This does not look like the address of a server.";
+
 export function buildElectrumUrl(host: string, port: string, tls: boolean): string {
   const name = host.trim();
   // A bare IPv6 goes in brackets, or its last group reads as the port.
@@ -131,7 +164,7 @@ export function BackendSection({
     if (saving?.network === of) return saving.config;
     if (ask?.network === of) return ask.config;
     const refused = refusals[of];
-    if (refused) return refused.config;
+    if (refused?.config) return refused.config;
     return settings.backends[of] ?? { type: "public_esplora" };
   };
   const [seed] = useState(() => shown(network));
@@ -158,7 +191,13 @@ export function BackendSection({
   // Read from the stored backend and sent back with every save: the
   // core leaves it out while off, so a form that rebuilt the config
   // without it would turn it off each time the address is saved.
-  const [ownNode, setOwnNode] = useState(isOwnNode(seed));
+  // Held as the host it was said for, empty when said before any was
+  // typed: another host typed over it is not the user's node until they
+  // say so, and left on, the switch would have the live watch hand it
+  // up to 20 000 addresses.
+  const [ownHost, setOwnHost] = useState(() => ownNodeHost(seed));
+  const typedHost = serverHost(kind === "custom_esplora" ? esploraUrl : host);
+  const ownNode = ownHost !== null && (ownHost === "" || ownHost === typedHost);
   // Automatic through Tor: kept the same way, and kept while a named
   // server is tried in the list, so going back to Automatic finds it.
   const [overTor, setOverTor] = useState(isOverTor(seed));
@@ -171,8 +210,13 @@ export function BackendSection({
   /** Why the core would not store the address, under the button. */
   const saveError = useBackendSave((state) => state.refusals[network]?.message ?? null);
   /** Says why `config` was not stored for this network. */
-  const refuse = (config: BackendConfig, message: string) =>
-    refuseBackend(network, config, message);
+  const refuse = (config: BackendConfig, message: string, error?: unknown) => {
+    const typed = "url" in config ? config.url : "";
+    if (isKind(error, "private_material")) refuseBackend(network, null, message);
+    else if (hostLooksLikeKey(typed)) refuseBackend(network, null, NOT_A_SERVER);
+    else if (WORDS.test(typed)) refuseBackend(network, null, message);
+    else refuseBackend(network, config, message);
+  };
   /** The test of this network's stored backend, under way or done. */
   const test = useBackendSave((state) => state.tests[network]);
   const testing = test?.state === "testing";
@@ -197,7 +241,8 @@ export function BackendSection({
 
   // Re-seed the form when the workspace network changes, or the stored
   // backend does. A refusal stays: it is said for its own network only,
-  // and a form found again after a refused save must still say why.
+  // and a form found again after a refused save must still say why,
+  // unless what was typed may be a key: that address is not kept.
   useEffect(() => {
     const config = shown(network);
     setKind(config.type);
@@ -212,7 +257,7 @@ export function BackendSection({
     setTls(electrum.tls);
     setTlsFollows(config.type !== "custom_electrum");
     setTlsNote(null);
-    setOwnNode(isOwnNode(config));
+    setOwnHost(ownNodeHost(config));
     setOverTor(isOverTor(config));
     setOnion(false);
     // `shown` reads the store as it stands, and the settings through
@@ -328,10 +373,8 @@ export function BackendSection({
       setScanError(null);
       clearRefusal();
       setOnion(backend.onion);
-      // Another server is not the user's node until they say so: left
-      // on, the switch would have the live watch hand it up to 20 000
-      // addresses. The stored server read again keeps it.
-      setOwnNode(isOwnNode(current) && "url" in current && current.url === backend.url);
+      // Only the stored server read again is still the user's node.
+      setOwnHost("url" in current && current.url === backend.url ? ownNodeHost(current) : null);
       if (backend.kind === "esplora") {
         setKind("custom_esplora");
         setEsploraUrl(backend.url);
@@ -360,7 +403,7 @@ export function BackendSection({
     try {
       await onSave(config);
     } catch (error) {
-      refuse(config, sentence(materialRefusal(error, PRIVATE_KEY_NOT_A_SERVER)));
+      refuse(config, sentence(materialRefusal(error, PRIVATE_KEY_NOT_A_SERVER)), error);
       return;
     }
     // Stored: whether it answers is the test's to say, wherever the
@@ -396,16 +439,23 @@ export function BackendSection({
       // or a seed typed as the host is refused as one before the host
       // is quoted back in a sentence of this screen.
       if (config.type === "custom_electrum" || config.type === "custom_esplora") {
+        const words = WORDS.test(config.url);
         try {
           await ipc.parseBackend(config.url);
         } catch (error) {
           const secret = isKind(error, "private_material");
           refuse(
             config,
-            portInHost && !secret
+            portInHost && !secret && !words
               ? portInHost
               : sentence(materialRefusal(error, PRIVATE_KEY_NOT_A_SERVER)),
+            error,
           );
+          return;
+        }
+        // Read as a server by the core, which only knows a whole key.
+        if (hostLooksLikeKey(config.url)) {
+          refuse(config, NOT_A_SERVER);
           return;
         }
       }
@@ -431,7 +481,7 @@ export function BackendSection({
     }
   };
 
-  const networkLabel = NETWORKS.find((option) => option.value === network)?.label;
+  const networkLabel = NETWORK_LABEL[network];
 
   /** The field the selected source needs, rendered under its own option
       so no reader has to guess which one it belongs to. */
@@ -657,15 +707,13 @@ export function BackendSection({
         </fieldset>
 
         {kind !== "public_esplora" && (
-          <>
-            <OwnNodeSwitch
-              checked={ownNode}
-              onChange={(on) => {
-                setOwnNode(on);
-                clearRefusal();
-              }}
-            />
-          </>
+          <OwnNodeSwitch
+            checked={ownNode}
+            onChange={(on) => {
+              setOwnHost(on ? typedHost : null);
+              clearRefusal();
+            }}
+          />
         )}
         {inTheClear && (
           <p className="mt-3 max-w-[65ch] text-pretty font-ui text-xs text-muted">
@@ -695,8 +743,7 @@ export function BackendSection({
             onCancel={() => cancelBackendTest(network)}
             onTestAgain={() => {
               saveButton.current?.focus();
-              const stored = settings.backends[network] ?? { type: "public_esplora" };
-              void testBackend(network, testedBackend(stored, servers.data));
+              void testBackend(network, testedBackend(current, servers.data));
             }}
           />
         </CardFoot>
@@ -778,8 +825,8 @@ export function CertificateAsk() {
 /** A Save backend the core refused while its form was not on screen,
     said over the page in view: the user left Settings › Network before
     the answer came, and would otherwise take the old server for the new
-    one. The reason also stays under Save backend. Mounted once, in the
-    shell. */
+    one. The reason also stays under Save backend, unless what was typed
+    may be a key. Mounted once, in the shell. */
 export function BackendRefusalNotice({ activeNetwork }: { activeNetwork: Network }) {
   const unseen = useBackendSave((state) => state.unseen);
   const refusal = useBackendSave((state) => (state.unseen ? state.refusals[state.unseen] : undefined));
@@ -787,13 +834,14 @@ export function BackendRefusalNotice({ activeNetwork }: { activeNetwork: Network
   if (!unseen || !refusal) return null;
 
   const close = () => useBackendSave.setState({ unseen: null });
-  const label = NETWORKS.find((option) => option.value === unseen)?.label ?? unseen;
+  const label = NETWORK_LABEL[unseen];
   const { config } = refusal;
-  // The address typed, or the public server picked by its name.
+  // The address typed, unless it may be a secret, or the public server
+  // picked by its name.
   const target =
-    "url" in config
+    config && "url" in config
       ? config.url
-      : config.server
+      : config?.server
         ? (servers.data?.find((server) => server.id === config.server)?.label ?? config.server)
         : null;
   return (
@@ -803,8 +851,10 @@ export function BackendRefusalNotice({ activeNetwork }: { activeNetwork: Network
           Gerfaut could not store{" "}
           {target ? (
             <span className="selectable break-all font-data text-[13px]">{target}</span>
-          ) : (
+          ) : config ? (
             "the public API"
+          ) : (
+            "the address typed"
           )}{" "}
           as the {label} backend. The one before it stays in use.
         </p>
@@ -859,7 +909,7 @@ export function testedBackend(config: BackendConfig, servers?: PublicServer[]): 
   return {
     protocol,
     // Automatic through Tor reaches onion services too: the wait is Tor's.
-    onion: /\.onion\.?$/i.test(host) || isOverTor(config),
+    onion: isOnionHost(host) || isOverTor(config),
     publicServer: config.type === "public_esplora",
   };
 }
@@ -925,9 +975,16 @@ export function failureWords(
     case "tor":
       return `Tor is not available: ${closed(check.detail)} Check Settings › Network › Tor, then test again.`;
     case "not_tls":
+      // Tor already encrypts the way to an onion service. Elsewhere,
+      // giving up TLS sends the addresses in the clear: it comes last.
+      if (check.tor) {
+        return electrum
+          ? "This port does not use TLS. Turn TLS off, or use the server's TLS port (often 50002)."
+          : "This address does not use HTTPS. Use http:// instead.";
+      }
       return electrum
-        ? "This port does not use TLS. Turn TLS off, or use the server's TLS port (often 50002)."
-        : "This address does not use HTTPS. Use http:// instead.";
+        ? "This port answered without TLS. If TLS worked here before, something may be answering in the server's place: keep TLS on and try another network. Otherwise, use the server's TLS port (often 50002), or turn TLS off if it has none."
+        : "This address answered without HTTPS. If HTTPS worked here before, something may be answering in the server's place: keep https:// and try another network. Otherwise, the server may only answer over http://.";
     case "needs_tls":
       return electrum
         ? "This port expects TLS. Turn TLS on."

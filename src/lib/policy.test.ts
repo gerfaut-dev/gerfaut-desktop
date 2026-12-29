@@ -447,6 +447,87 @@ describe("describePolicy, a path no count says right", () => {
   });
 });
 
+/** One extended key can stand at two places of a threshold, and then
+    signs twice: the words say how many keys there really are. */
+describe("a threshold that counts one key twice", () => {
+  const [a, b, c] = ["k0", "k1", "k2"].map(key);
+  const YEAR = 52_560;
+  const wait = relative(YEAR, { kind: "no_coins", blocks: YEAR, seconds: null });
+
+  /** The only path of a wallet holding `keys` keys. */
+  const only = (condition: Condition, keys: number, timelocks: Timelock[] = []) =>
+    snapshot({
+      keys: KEYS.slice(0, keys),
+      branches: [branch("b0", "primary", "Primary", condition, OPEN, timelocks)],
+    });
+
+  /** Key C any time, the condition once a coin has waited a year. */
+  const later = (condition: Condition) =>
+    snapshot({
+      branches: [
+        branch("b0", "primary", "Primary", c, OPEN),
+        branch("b1", "recovery", "Recovery", condition, { kind: "no_coins" }, [wait]),
+      ],
+    });
+
+  it.each<[string, PolicySnapshot, string, string]>([
+    [
+      "two of three with a key counted twice",
+      only(thresh(2, a, a, b), 2),
+      "2 of 3 keys sign, Key A counted twice.",
+      "2 keys",
+    ],
+    ["two of one key", only(thresh(2, a, a), 1), "Key A signs, counted twice.", "1 key"],
+    [
+      "both of two keys, one of them named twice",
+      only(thresh(3, a, a, b), 2),
+      "Keys A and B sign, Key A counted twice.",
+      "2 of 2 keys",
+    ],
+    [
+      "three places of five for one key",
+      only(thresh(3, a, a, a, b, c), 3),
+      "3 of 5 keys sign, Key A counted 3 times.",
+      "3 keys",
+    ],
+    [
+      "one of them behind a lock",
+      only(and(thresh(2, a, a, b), older(YEAR)), 2, [wait]),
+      "2 of 3 keys sign once a coin has waited about 1 year, Key A counted twice.",
+      "2 keys",
+    ],
+  ])("says %s", (_, wallet, sentence, digest) => {
+    expect(describePolicy(wallet)).toBe(sentence);
+    expect(digestText(policyDigest(wallet))).toBe(digest);
+  });
+
+  it.each<[string, Condition, string]>([
+    [
+      "two of three recovery keys",
+      and(thresh(2, a, a, b), older(YEAR)),
+      "Any 2 of 3 recovery keys can spend once a coin has waited about 1 year, Key A counted twice.",
+    ],
+    [
+      "a single recovery key asked for twice",
+      and(thresh(2, a, a), older(YEAR)),
+      "A recovery key can spend once a coin has waited about 1 year, Key A counted twice.",
+    ],
+    [
+      "a path spelled out key by key",
+      and(b, thresh(2, a, a, c), older(YEAR)),
+      "Key B and (any 2 of Key A, Key A, Key C) can spend once a coin has waited about 1 year, Key A counted twice.",
+    ],
+  ])("says it of a later path: %s", (_, condition, sentence) => {
+    expect(describePolicy(later(condition))).toBe(`Key C signs. ${sentence}`);
+  });
+
+  it("adds nothing to a threshold of three different keys", () => {
+    const wallet = only(thresh(2, a, b, c), 3);
+    expect(describePolicy(wallet)).toBe("2 of 3 keys sign.");
+    expect(digestText(policyDigest(wallet))).toBe("2 of 3 keys");
+  });
+});
+
 describe("conditionOutline", () => {
   it("keeps a flat threshold on one line", () => {
     expect(conditionOutline(thresh(2, key("k0"), key("k1"), key("k2")), KEYS)).toEqual({

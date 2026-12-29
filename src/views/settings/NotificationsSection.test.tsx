@@ -1,24 +1,12 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BackendConfig, Network, PreferencesChange, WatchStatus } from "../../lib/ipc";
 import { useUi } from "../../state/store";
-import { PREFERENCES } from "../../test/fixtures";
+import { LIVE_OFF, PREFERENCES } from "../../test/fixtures";
+import { renderWithQuery } from "../../test/render";
 import { NotificationsSection } from "./NotificationsSection";
-
-const OFF: WatchStatus = {
-  state: "off",
-  transport: null,
-  server: null,
-  detail: null,
-  watched_scripts: 0,
-  pushed_scripts: 0,
-  left_out_scripts: 0,
-  left_out_wallets: 0,
-  wallets: [],
-};
 
 interface Desk {
   status: WatchStatus;
@@ -37,7 +25,7 @@ function alertsOf(change: unknown, before: boolean): boolean {
   return (change as PreferencesChange).notify_new_tx ?? before;
 }
 
-function mockDesk(status: WatchStatus = OFF): Desk {
+function mockDesk(status: WatchStatus = LIVE_OFF): Desk {
   const desk: Desk = { status, alerts: false, tests: 0, refuseTest: false, wallets: ["mainnet"], listed: [] };
   mockIPC((cmd, args) => {
     const payload = (args ?? {}) as Record<string, unknown>;
@@ -69,12 +57,7 @@ function renderCard(
   backends: Partial<Record<Network, BackendConfig>> = {},
   network: Network = "mainnet",
 ) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <NotificationsSection settings={{ backends, active_network: network }} />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<NotificationsSection settings={{ backends, active_network: network }} />);
 }
 
 const statusLine = () => screen.getByRole("status", { name: "Live watch status" });
@@ -82,10 +65,7 @@ const statusLine = () => screen.getByRole("status", { name: "Live watch status" 
 beforeEach(() => {
   useUi.setState({ notifyNewTx: false });
 });
-afterEach(() => {
-  vi.restoreAllMocks();
-  clearMocks();
-});
+afterEach(() => clearMocks());
 
 describe("Settings › Notifications", () => {
   it("is off until asked for", async () => {
@@ -97,7 +77,7 @@ describe("Settings › Notifications", () => {
 
   it("writes the preference the Rust side starts the watch on, and shows where it stands", async () => {
     const desk = mockDesk({
-      ...OFF,
+      ...LIVE_OFF,
       state: "connected",
       transport: "electrum",
       server: "mempool.space",
@@ -129,7 +109,7 @@ describe("Settings › Notifications", () => {
         return new Promise((resolve) => {
           started = () => {
             desk.alerts = alertsOf(payload.change, desk.alerts);
-            desk.status = { ...OFF, state: "connected", transport: "electrum", server: "node.example" };
+            desk.status = { ...LIVE_OFF, state: "connected", transport: "electrum", server: "node.example" };
             resolve({ ...PREFERENCES, notify_new_tx: desk.alerts });
           };
         });
@@ -177,7 +157,7 @@ describe("Settings › Notifications", () => {
   it("says why it is reconnecting, and that an Esplora backend is polled", async () => {
     useUi.setState({ notifyNewTx: true });
     const desk = mockDesk({
-      ...OFF,
+      ...LIVE_OFF,
       state: "reconnecting",
       transport: "electrum",
       server: "node.example",
@@ -191,7 +171,7 @@ describe("Settings › Notifications", () => {
     expect(screen.getByText("Connection refused.")).toBeInTheDocument();
     first.unmount();
 
-    desk.status = { ...OFF, state: "polling", transport: "esplora_polling", server: "esplora.example" };
+    desk.status = { ...LIVE_OFF, state: "polling", transport: "esplora_polling", server: "esplora.example" };
     renderCard({ mainnet: { type: "custom_esplora", url: "https://esplora.example/api" } });
     await waitFor(() =>
       expect(statusLine()).toHaveTextContent("Polling every minute · esplora.example"),
@@ -237,7 +217,7 @@ describe("Settings › Notifications", () => {
   it("says what it leaves to the syncs, and offers the own node", async () => {
     useUi.setState({ notifyNewTx: true, settingsSection: "notifications" });
     const short: WatchStatus = {
-      ...OFF,
+      ...LIVE_OFF,
       state: "connected",
       transport: "electrum",
       server: "electrum.example.org",
@@ -299,7 +279,7 @@ describe("Settings › Notifications", () => {
   it("names the node's own limit when it refuses addresses", async () => {
     useUi.setState({ notifyNewTx: true, settingsSection: "notifications" });
     const desk = mockDesk({
-      ...OFF,
+      ...LIVE_OFF,
       state: "connected",
       transport: "electrum",
       server: "node.example",
@@ -330,7 +310,7 @@ describe("Settings › Notifications", () => {
 
   it("says nothing of room while every address is followed, or the watch is off", async () => {
     const desk = mockDesk({
-      ...OFF,
+      ...LIVE_OFF,
       state: "connected",
       transport: "electrum",
       server: "electrum.example.org",

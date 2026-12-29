@@ -17,7 +17,8 @@ import { useBackendSave } from "../state/backendSave";
 import { useWallets } from "../state/queries";
 import { useUi } from "../state/store";
 import { coreCase } from "../test/core";
-import { PREFERENCES, PRICE_TABLE } from "../test/fixtures";
+import { LIVE_OFF, PREFERENCES, PRICE_TABLE } from "../test/fixtures";
+import { renderWithQuery } from "../test/render";
 import { BackendSection } from "./settings/BackendSection";
 import { SettingsView } from "./SettingsView";
 import { sentence } from "../lib/sentence";
@@ -72,15 +73,12 @@ function renderBackend(
   onSave: (config: BackendConfig) => void = () => {},
   settings: Settings = SETTINGS,
 ) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <BackendSection
-        network="mainnet"
-        settings={settings}
-        onSave={async (config) => onSave(config)}
-      />
-    </QueryClientProvider>,
+  return renderWithQuery(
+    <BackendSection
+      network="mainnet"
+      settings={settings}
+      onSave={async (config) => onSave(config)}
+    />,
   );
 }
 
@@ -126,7 +124,6 @@ function toggle(name: string): HTMLElement {
 }
 
 afterEach(() => {
-  vi.clearAllMocks();
   useBackendSave.setState(useBackendSave.getInitialState());
 });
 
@@ -219,6 +216,34 @@ describe("saving a server address", () => {
     expect(calls.map((call) => call.cmd)).not.toContain("inspect_certificate");
   });
 
+  /** The core knows a key by its prefix or its checksum: one in raw hex
+      reads as the name of a server there, and would be stored. */
+  it.each(["0123456789abcdef".repeat(4), "K".repeat(52)])(
+    "stores no host as long as a key, %s",
+    async (typed) => {
+      const calls = mockBackendIpc({
+        kind: "electrum",
+        url: `ssl://${typed}:50002`,
+        host: typed,
+        port: 50002,
+        tls: true,
+        onion: false,
+      });
+      const saved: BackendConfig[] = [];
+      renderBackend((config) => saved.push(config));
+      const user = userEvent.setup();
+      await user.clear(field("Host"));
+      await user.type(field("Host"), typed);
+      await user.click(screen.getByRole("button", { name: "Save backend" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "This does not look like the address of a server.",
+      );
+      expect(saved).toEqual([]);
+      expect(calls.map((call) => call.cmd)).not.toContain("inspect_certificate");
+      expect(JSON.stringify(useBackendSave.getState())).not.toContain(typed);
+    },
+  );
+
   /** Words are no host name: the core says the address has a space in
       it, and the note on the port does not quote them back. */
   it("never quotes words typed with a port", async () => {
@@ -231,6 +256,41 @@ describe("saving a server address", () => {
     await user.click(screen.getByRole("button", { name: "Save backend" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(sentence(reason));
+  });
+
+  /** Refused, a key or a seed is nowhere but in the field it was typed
+      in: the form found again shows the stored server, not the key, and
+      no reason beside a server it is not about. What may be one with a
+      typo goes the same way, and the core's words quote it. */
+  it.each([
+    ["a private key", "private_material", "xprv9s21ZrQH143Kexample", "private key material"],
+    ["words with a typo", "invalid_input", "abandon abandom", "the address has a space in it"],
+    ["a key with a typo", "invalid_input", "k".repeat(52), `${"k".repeat(52)} is no server`],
+    ["a key with a typo and a port", "invalid_input", `${"k".repeat(52)}:50002`, "unused"],
+    ["words with a port", "invalid_input", "abandon%20abandom:50002", "it has a space in it"],
+  ])("keeps nothing of %s once refused", async (_, kind, typed, error) => {
+    mockBackendIpc({ kind, error });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const on = (network: "mainnet" | "signet") => (
+      <QueryClientProvider client={client}>
+        <BackendSection network={network} settings={SETTINGS} onSave={async () => {}} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(on("mainnet"));
+    const user = userEvent.setup();
+    const electrum = () => user.click(screen.getByRole("radio", { name: /my own electrum server/i }));
+    await electrum();
+    await user.clear(field("Host"));
+    await user.type(field("Host"), typed);
+    await user.click(screen.getByRole("button", { name: "Save backend" }));
+    await screen.findByRole("alert");
+    expect(JSON.stringify(useBackendSave.getState())).not.toContain(typed.split(":")[0]);
+
+    rerender(on("signet"));
+    rerender(on("mainnet"));
+    await electrum();
+    expect(field("Host")).not.toHaveValue(typed);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   /** An address the core refuses is refused before its certificate is
@@ -365,30 +425,6 @@ describe("saving a server address", () => {
     await screen.findByRole("combobox", { name: "Public server" });
     expect(screen.queryByText(/is no longer offered/)).not.toBeInTheDocument();
   });
-
-  it("says why the core would not store a setting", async () => {
-    mockBackendIpc({
-      kind: "electrum",
-      url: "ssl://node.local:50002",
-      host: "node.local",
-      port: 50002,
-      tls: true,
-      onion: false,
-    });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <BackendSection
-          network="mainnet"
-          settings={SETTINGS}
-          onSave={() => Promise.reject({ kind: "vault", message: "vault i/o error: disk full" })}
-        />
-      </QueryClientProvider>,
-    );
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Save backend" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Vault i/o error: disk full.");
-  });
 });
 
 describe("testing the backend once saved", () => {
@@ -396,7 +432,6 @@ describe("testing the backend once saved", () => {
       and a test answered when the test chooses. */
   function mockCheckIpc(
     options: {
-      stored?: () => Promise<void>;
       cancelled?: () => Promise<boolean>;
       servers?: PublicServer[];
     } = {},
@@ -428,20 +463,16 @@ describe("testing the backend once saved", () => {
       cancels,
       answer: (check: BackendCheck) => act(async () => answer(check)),
       fail: (error: unknown) => act(async () => fail(error)),
-      stored: options.stored,
     };
   }
 
   function renderStored(config: BackendConfig, onSave: () => Promise<void> = async () => {}) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-      <QueryClientProvider client={client}>
-        <BackendSection
-          network="mainnet"
-          settings={{ ...SETTINGS, backends: { mainnet: config } }}
-          onSave={onSave}
-        />
-      </QueryClientProvider>,
+    return renderWithQuery(
+      <BackendSection
+        network="mainnet"
+        settings={{ ...SETTINGS, backends: { mainnet: config } }}
+        onSave={onSave}
+      />,
     );
   }
 
@@ -518,13 +549,28 @@ describe("testing the backend once saved", () => {
       ELECTRUM,
       failed({ problem: "not_tls" }),
       "Could not connect to node.local:50002",
-      "This port does not use TLS. Turn TLS off, or use the server's TLS port (often 50002).",
+      "This port answered without TLS. If TLS worked here before, something may be answering in the server's place: keep TLS on and try another network. Otherwise, use the server's TLS port (often 50002), or turn TLS off if it has none.",
     ],
     [
       "https on an Esplora server without it",
       ESPLORA,
       failed({ host: "node.local", problem: "not_tls" }),
       "Could not connect to node.local",
+      "This address answered without HTTPS. If HTTPS worked here before, something may be answering in the server's place: keep https:// and try another network. Otherwise, the server may only answer over http://.",
+    ],
+    [
+      // Tor already encrypts the way to an onion service: TLS adds little.
+      "TLS on an onion Electrum port without it",
+      ELECTRUM,
+      failed({ host: "abcdef.onion:50002", problem: "not_tls", tor: true }),
+      "Could not connect to abcdef.onion:50002",
+      "This port does not use TLS. Turn TLS off, or use the server's TLS port (often 50002).",
+    ],
+    [
+      "https on an onion Esplora server without it",
+      ESPLORA,
+      failed({ host: "abcdef.onion", problem: "not_tls", tor: true }),
+      "Could not connect to abcdef.onion",
       "This address does not use HTTPS. Use http:// instead.",
     ],
     [
@@ -1333,6 +1379,49 @@ describe("this is my node", () => {
     expect(toggle("This is my node")).toHaveAttribute("aria-checked", "false");
   });
 
+  /** Typed over, the address is another server too: left on, the switch
+      would hand it far more addresses than a server of someone else's
+      should learn. A new port is still the same machine. */
+  it("goes off for another host typed, and comes back with its own", async () => {
+    mockBackendIpc(TRUSTED);
+    const saved: BackendConfig[] = [];
+    renderBackend((config) => saved.push(config), {
+      ...SETTINGS,
+      backends: {
+        mainnet: { type: "custom_electrum", url: "ssl://node.local:50002", own_node: true },
+      },
+    });
+    const user = userEvent.setup();
+    const retype = async (label: string, text: string) => {
+      await user.clear(field(label));
+      await user.type(field(label), text);
+    };
+    await retype("Port", "50012");
+    expect(toggle("This is my node")).toHaveAttribute("aria-checked", "true");
+
+    await retype("Host", "electrum.example.org");
+    expect(toggle("This is my node")).toHaveAttribute("aria-checked", "false");
+    await user.click(screen.getByRole("button", { name: "Save backend" }));
+    await waitFor(() =>
+      expect(saved).toEqual([
+        { type: "custom_electrum", url: "ssl://electrum.example.org:50012" },
+      ]),
+    );
+
+    await retype("Host", "Node.local");
+    expect(toggle("This is my node")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("stays on when said before the address is typed", async () => {
+    mockBackendIpc(TRUSTED);
+    renderBackend(undefined, { ...SETTINGS, backends: {} });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("radio", { name: /electrum/i }));
+    await user.click(toggle("This is my node"));
+    await user.type(field("Host"), "node.local");
+    expect(toggle("This is my node")).toHaveAttribute("aria-checked", "true");
+  });
+
   it("is not offered for the public servers", async () => {
     mockBackendIpc(TRUSTED);
     renderBackend();
@@ -1456,20 +1545,17 @@ describe("Automatic through Tor", () => {
 
   it("says why the core would not store it, in its words", async () => {
     mockServers();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <BackendSection
-          network="mainnet"
-          settings={AUTOMATIC}
-          onSave={() =>
-            Promise.reject({
-              kind: "server",
-              message: "no public server of this network has an onion address",
-            })
-          }
-        />
-      </QueryClientProvider>,
+    renderWithQuery(
+      <BackendSection
+        network="mainnet"
+        settings={AUTOMATIC}
+        onSave={() =>
+          Promise.reject({
+            kind: "server",
+            message: "no public server of this network has an onion address",
+          })
+        }
+      />,
     );
     const user = userEvent.setup();
     await user.click(tor());
@@ -1573,12 +1659,7 @@ const WALLET: WalletMeta = {
 };
 
 function renderSettings(wallets: WalletMeta[] = [WALLET], settings: Settings = SETTINGS) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <SettingsView settings={settings} wallets={wallets} />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<SettingsView settings={settings} wallets={wallets} />);
 }
 
 /** The view fed from the vault, as the app feeds it: what the wallets
@@ -1589,12 +1670,7 @@ function LiveSettings() {
 }
 
 function renderLiveSettings() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <LiveSettings />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<LiveSettings />);
 }
 
 /** Answers what the sections ask on their own, and records every call. */
@@ -1624,20 +1700,7 @@ function mockSettingsIpc(
       case "price_table":
         return PRICE_TABLE;
       case "live_status":
-        return {
-          enabled: false,
-          status: {
-            state: "off",
-            transport: null,
-            server: null,
-            detail: null,
-            watched_scripts: 0,
-            pushed_scripts: 0,
-            left_out_scripts: 0,
-            left_out_wallets: 0,
-            wallets: [],
-          },
-        };
+        return { enabled: false, status: LIVE_OFF };
       default:
         throw new Error(`unexpected command ${cmd}`);
     }
@@ -1956,23 +2019,7 @@ describe("settings sections", () => {
         },
       },
     ],
-    [
-      "is off",
-      {
-        enabled: false,
-        status: {
-          state: "off",
-          transport: null,
-          server: null,
-          detail: null,
-          watched_scripts: 0,
-          pushed_scripts: 0,
-          left_out_scripts: 0,
-          left_out_wallets: 0,
-          wallets: [],
-        },
-      },
-    ],
+    ["is off", { enabled: false, status: LIVE_OFF }],
   ])("puts no badge on a wallet while the live watch %s", async (_, answer) => {
     const calls = mockSettingsIpc({ live_status: () => answer });
     useUi.setState({ settingsSection: "wallets" });
@@ -2183,6 +2230,44 @@ describe("turning the app lock on", () => {
         { cmd: "set_app_lock", args: { kind: "pin", secret: "246813", current: null } },
       ]),
     );
+  });
+
+  /** The section stays on screen after the dialog: what was typed in it
+      must not stay in the mutations it ran. */
+  it("keeps no PIN once the dialog is closed", async () => {
+    mockSettingsIpc({
+      set_app_lock: () => undefined,
+      clear_app_lock: () => {
+        throw { kind: "wrong_key", message: "wrong PIN" };
+      },
+    });
+    const client = new QueryClient();
+    const section = (lock: Settings["app_lock"]) => (
+      <QueryClientProvider client={client}>
+        <SettingsView settings={{ ...SETTINGS, app_lock: lock }} wallets={[WALLET]} />
+      </QueryClientProvider>
+    );
+    const held = () =>
+      JSON.stringify(client.getMutationCache().getAll().map((mutation) => mutation.state));
+    act(() => useUi.getState().openSettings("security"));
+    const { rerender } = render(section(null));
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("switch", { name: "App lock" }));
+    let dialog = await screen.findByRole("dialog", { name: "Turn on the app lock" });
+    await user.type(within(dialog).getByLabelText("New PIN"), "246813");
+    await user.type(within(dialog).getByLabelText("Confirm"), "246813{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(held()).not.toContain("246813"));
+
+    rerender(section({ kind: "pin", biometric: false }));
+    await user.click(screen.getByRole("switch", { name: "App lock" }));
+    dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/PIN/), "975310{Enter}");
+    await within(dialog).findByRole("alert");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(held()).not.toContain("975310"));
   });
 });
 

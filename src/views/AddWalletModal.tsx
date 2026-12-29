@@ -130,6 +130,11 @@ export function AddWalletModal({ activeNetwork }: { activeNetwork: Network }) {
     setParsed(null);
     setScript(null);
     setName("");
+    // Typed too, and the window stays mounted once closed.
+    setReceive("0/*");
+    setChange("1/*");
+    setOrigin("");
+    setDerivationError(null);
     addWallet.reset();
   };
   /** Back to the field, with what was pasted still in it: whoever goes
@@ -248,23 +253,28 @@ export function AddWalletModal({ activeNetwork }: { activeNetwork: Network }) {
       setError("This file is too large to hold a wallet.");
       return;
     }
+    dropPending();
+    const ticket = latest.current;
     const text = await file.text();
+    // Closed, or given something else, while the file was read.
+    if (ticket !== latest.current) return;
     setRaw(text.trim());
     await parse(text);
   };
 
-  /** The wallet handed to the core. Enter in the name field goes past
-      the busy button, and lands on the dialog while it fades out. */
-  const submitted = useRef<ParsedInput | null>(null);
+  /** The wallets handed to the core. Enter in the name field goes past
+      the busy button, and lands on the dialog while it fades out. Held
+      weakly: this marks them without keeping what they were read from. */
+  const submitted = useRef(new WeakSet<ParsedInput>());
   const submit = async () => {
     if (!parsed || parsing || name.trim().length === 0) return;
-    if (addWallet.isPending || submitted.current === parsed) return;
-    submitted.current = parsed;
+    if (addWallet.isPending || submitted.current.has(parsed)) return;
+    submitted.current.add(parsed);
     let meta;
     try {
       meta = await addWallet.mutateAsync({ name, parsed, network });
     } catch (err) {
-      submitted.current = null;
+      submitted.current.delete(parsed);
       setError(sentence(materialRefusal(err)));
       return;
     }

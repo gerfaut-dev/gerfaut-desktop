@@ -1,11 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, renderHook } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppLock, Settings } from "../lib/ipc";
 import { ipc } from "../lib/ipc";
 import { coreCase } from "../test/core";
+import { providerFor, testClient } from "../test/render";
 import { lockDelayOf, useAutoLock } from "./autoLock";
 import { useLock } from "./lock";
 import { keys } from "./queries";
@@ -37,12 +36,9 @@ function mount(delay?: string) {
     }
     throw new Error(`unexpected command ${cmd}`);
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   client.setQueryData(keys.settings, stored);
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-  renderHook(() => useAutoLock(), { wrapper });
+  renderHook(() => useAutoLock(), { wrapper: providerFor(client) });
   return {
     /** The delay changed in Settings, as the vault now holds it. */
     choose: (next: string) => {

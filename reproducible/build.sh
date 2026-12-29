@@ -55,7 +55,6 @@ case "$target" in
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
 esac
-[ -f "$here/targets/$target.sh" ] || { echo "no recipe for $target yet" >&2; exit 2; }
 
 core="${GERFAUT_CORE_DIR:-$repo/../gerfaut-core}"
 out="$here/out/$target"

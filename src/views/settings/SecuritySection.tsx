@@ -79,6 +79,8 @@ export function SecuritySection({ lock }: { lock: AppLock | null }) {
     setSecret("");
     setConfirm("");
     setProblem(null);
+    setAppLock.reset();
+    clearAppLock.reset();
   };
 
   /** What is wrong with the pair, in the core's own terms so the screen

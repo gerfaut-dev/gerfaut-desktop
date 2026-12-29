@@ -1,14 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, configure } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+// Importing it is also what unmounts every render after its test.
+import { configure } from "@testing-library/react";
+import { vi } from "vitest";
 
 // How long findBy and waitFor look for what is on its way. One second,
 // the default, is a guess about the machine, not about the app.
 configure({ asyncUtilTimeout: 15_000 });
-
-afterEach(() => {
-  cleanup();
-});
 
 // jsdom lacks a few browser APIs the app touches.
 if (!window.matchMedia) {

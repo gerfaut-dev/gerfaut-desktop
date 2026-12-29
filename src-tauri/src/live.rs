@@ -162,6 +162,7 @@ impl Announcer {
 }
 
 /// The running watch, as the app holds it.
+#[derive(Default)]
 pub(crate) struct LiveAlerts {
     /// The task reading the events; present while the watch runs.
     task: tokio::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
@@ -179,21 +180,6 @@ pub(crate) struct LiveAlerts {
     /// The tags this run posts its toasts under.
     #[cfg(windows)]
     pub(crate) tags: crate::toast::Tags,
-}
-
-impl Default for LiveAlerts {
-    fn default() -> Self {
-        LiveAlerts {
-            task: tokio::sync::Mutex::new(None),
-            announcer: std::sync::Mutex::new(Announcer::default()),
-            timelocks: tokio::sync::Mutex::new(()),
-            hidden: AtomicBool::new(false),
-            #[cfg(target_os = "linux")]
-            shown: std::sync::Mutex::new(Shown::default()),
-            #[cfg(windows)]
-            tags: crate::toast::Tags::default(),
-        }
-    }
 }
 
 impl LiveAlerts {
@@ -1344,11 +1330,13 @@ mod tests {
         assert!(outcome.announce.is_some());
     }
 
-    /// What is posted is decided when it is posted: nothing with the
-    /// alerts off, even for news a stopped watch still held; the name
-    /// and the amount while unlocked; neither behind the lock.
-    #[test]
-    fn what_is_posted_follows_the_alerts_and_the_lock() {
+    /// An open vault watching one signet wallet, with what keeps it alive.
+    fn watched_state() -> (
+        tempfile::TempDir,
+        tokio::runtime::Runtime,
+        AppState,
+        WalletMeta,
+    ) {
         use gerfaut_core::input::ImportOptions;
         use gerfaut_core::network::Network;
 
@@ -1372,6 +1360,15 @@ mod tests {
                     .add_wallet("Cold storage", &parsed, Network::Signet),
             )
             .unwrap();
+        (dir, runtime, state, wallet)
+    }
+
+    /// What is posted is decided when it is posted: nothing with the
+    /// alerts off, even for news a stopped watch still held; the name
+    /// and the amount while unlocked; neither behind the lock.
+    #[test]
+    fn what_is_posted_follows_the_alerts_and_the_lock() {
+        let (_dir, runtime, state, wallet) = watched_state();
         let held: Held = [tx(&wallet.id, "a", TxStage::Mempool)]
             .into_iter()
             .collect();
@@ -1425,28 +1422,7 @@ mod tests {
     /// composed.
     #[test]
     fn a_held_transaction_of_a_removed_wallet_posts_nothing() {
-        use gerfaut_core::input::ImportOptions;
-        use gerfaut_core::network::Network;
-
-        let dir = tempfile::tempdir().unwrap();
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let state = AppState {
-            manager: WalletManager::open(dir.path(), VaultKey::Raw([7u8; 32])).unwrap(),
-            locked: AtomicBool::new(false),
-            live: LiveAlerts::default(),
-        };
-        let parsed = gerfaut_core::input::parse_input_with_options(
-            "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
-            &ImportOptions::default(),
-        )
-        .unwrap();
-        let wallet = runtime
-            .block_on(
-                state
-                    .manager
-                    .add_wallet("Cold storage", &parsed, Network::Signet),
-            )
-            .unwrap();
+        let (_dir, runtime, state, wallet) = watched_state();
         runtime
             .block_on(state.manager.set_preferences(alerts(true)))
             .unwrap();

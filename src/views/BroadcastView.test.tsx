@@ -14,6 +14,7 @@ import { useLock } from "../state/lock";
 import { useUi } from "../state/store";
 import { formatFiat } from "../lib/format";
 import { fresh } from "../test/fixtures";
+import { renderWithQuery } from "../test/render";
 
 vi.mock("../lib/links", () => ({ openLink: vi.fn() }));
 
@@ -144,12 +145,11 @@ function mount(
     if (cmd === "fetch_price") return fresh({ rate: RATE, currency: "eur", at: 0, source: "coingecko" });
     return undefined;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
+  renderWithQuery(
+    <>
       <BroadcastView network="signet" />
       {beside}
-    </QueryClientProvider>,
+    </>,
   );
   return userEvent.setup();
 }
@@ -567,6 +567,35 @@ describe("BroadcastView", () => {
       "This holds a private key, not a signed transaction. Gerfaut never takes a key: show the transaction your signing device signed instead.",
     );
     expect(alert).not.toHaveTextContent(/descriptor|saved/);
+  });
+
+  /** A key pasted here by mistake is refused, then erased: the page,
+      still open, keeps nothing of it. */
+  it("keeps no refused key once the field is empty", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "recent_broadcasts") return [];
+      if (cmd === "preview_transaction") {
+        throw { kind: "private_material", message: "input contains private key material" };
+      }
+      return undefined;
+    });
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <BroadcastView network="signet" />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    const field = screen.getByLabelText("Signed transaction");
+    await user.type(field, "not a real key");
+    await user.click(screen.getByRole("button", { name: "Preview" }));
+    await screen.findByText(/This holds a private key/);
+
+    await user.clear(field);
+    await waitFor(() => {
+      const held = client.getMutationCache().getAll().map((mutation) => mutation.state);
+      expect(JSON.stringify(held)).not.toContain("not a real key");
+    });
   });
 
   /** The error answered what was typed; typing again answers it. It

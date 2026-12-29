@@ -73,7 +73,7 @@ export function UtxosView({ walletId }: { walletId: string }) {
           <FirstSyncState />
         ) : (
           <UtxoTable
-            utxos={utxos.data ?? []}
+            utxos={utxos.data}
             timed={policy.data ? coinBranch(policy.data) : null}
           />
         )}

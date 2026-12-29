@@ -1,10 +1,12 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FALSE_PROOF } from "../lib/ipc";
 import type { LeftOut, ServerSoftware, WatchStatus } from "../lib/ipc";
+import { LIVE_OFF } from "../test/fixtures";
+import { renderWithQuery, testClient } from "../test/render";
 import {
   LIVE_STATUS,
   LIVE_SYNC_FAILED,
@@ -22,26 +24,14 @@ import {
 import { keys } from "./queries";
 import { useUi } from "./store";
 
-const OFF: WatchStatus = {
-  state: "off",
-  transport: null,
-  server: null,
-  detail: null,
-  watched_scripts: 0,
-  pushed_scripts: 0,
-  left_out_scripts: 0,
-  left_out_wallets: 0,
-  wallets: [],
-};
-
 describe("the status line", () => {
   it("says the state, how changes arrive, and the host", () => {
     expect(
-      liveStatusLine({ ...OFF, state: "connected", transport: "electrum", server: "node.example" }),
+      liveStatusLine({ ...LIVE_OFF, state: "connected", transport: "electrum", server: "node.example" }),
     ).toBe("Connected · Electrum · node.example");
     expect(
       liveStatusLine({
-        ...OFF,
+        ...LIVE_OFF,
         state: "connected",
         transport: "mempool_websocket",
         server: "mempool.space",
@@ -49,17 +39,17 @@ describe("the status line", () => {
     ).toBe("Connected · mempool WebSocket · mempool.space");
     expect(
       liveStatusLine({
-        ...OFF,
+        ...LIVE_OFF,
         state: "polling",
         transport: "esplora_polling",
         server: "blockstream.info",
       }),
     ).toBe("Polling every minute · blockstream.info");
-    expect(liveStatusLine({ ...OFF, state: "reconnecting" })).toBe("Reconnecting…");
+    expect(liveStatusLine({ ...LIVE_OFF, state: "reconnecting" })).toBe("Reconnecting…");
     expect(
-      liveStatusLine({ ...OFF, state: "connecting", transport: "electrum", server: "a.onion" }),
+      liveStatusLine({ ...LIVE_OFF, state: "connecting", transport: "electrum", server: "a.onion" }),
     ).toBe("Connecting… · Electrum · a.onion");
-    expect(liveStatusLine(OFF)).toBe("Off");
+    expect(liveStatusLine(LIVE_OFF)).toBe("Off");
   });
 
   it("knows when the person named no server", () => {
@@ -101,7 +91,7 @@ describe("room in the live watch", () => {
 
   it("says a wallet's coverage only while the core says the watch leaves some out", () => {
     const short: WatchStatus = {
-      ...OFF,
+      ...LIVE_OFF,
       state: "connected",
       left_out_scripts: 40,
       left_out_wallets: 1,
@@ -120,7 +110,7 @@ describe("room in the live watch", () => {
 
   it("words the reason, what waits, and the way out the core gives", () => {
     const short: WatchStatus = {
-      ...OFF,
+      ...LIVE_OFF,
       state: "connected",
       left_out_scripts: 1_240,
       left_out_wallets: 2,
@@ -188,11 +178,11 @@ function Probe({ enabled }: { enabled: boolean }) {
 
 describe("the events of the watch", () => {
   let statusReads = 0;
-  let status: WatchStatus = OFF;
+  let status: WatchStatus = LIVE_OFF;
 
   beforeEach(() => {
     statusReads = 0;
-    status = OFF;
+    status = LIVE_OFF;
     useUi.setState({ syncErrors: {} });
     mockIPC(
       (cmd) => {
@@ -208,15 +198,11 @@ describe("the events of the watch", () => {
   afterEach(() => clearMocks());
 
   function mount(enabled = true) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testClient();
     client.setQueryData(keys.snapshot("w1"), { marker: "w1" });
     client.setQueryData(keys.snapshot("w2"), { marker: "w2" });
     client.setQueryData(keys.wallets("signet"), []);
-    render(
-      <QueryClientProvider client={client}>
-        <Probe enabled={enabled} />
-      </QueryClientProvider>,
-    );
+    renderWithQuery(<Probe enabled={enabled} />, client);
     return client;
   }
 
@@ -241,7 +227,7 @@ describe("the events of the watch", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     const before = statusReads;
 
-    status = { ...OFF, state: "connected", transport: "electrum", server: "node.example" };
+    status = { ...LIVE_OFF, state: "connected", transport: "electrum", server: "node.example" };
     await act(() => emit(LIVE_STATUS, null));
     expect(await screen.findByText("Connected · Electrum · node.example")).toBeInTheDocument();
     expect(statusReads).toBeGreaterThan(before);

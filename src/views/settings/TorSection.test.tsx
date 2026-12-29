@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { TorActivity, TorMode, TorStatus } from "../../lib/ipc";
+import { renderWithQuery } from "../../test/render";
 import { TorSection } from "./TorSection";
 
 const STATUS: TorStatus = {
@@ -32,11 +32,8 @@ function mount(status: Partial<TorStatus> = {}) {
     }
     return undefined;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(
-    <QueryClientProvider client={client}>
-      <TorSection tor={{ mode: status.mode ?? "auto", socks_proxy: null }} />
-    </QueryClientProvider>,
+  const view = renderWithQuery(
+    <TorSection tor={{ mode: status.mode ?? "auto", socks_proxy: null }} />,
   );
   return { user: userEvent.setup(), settle: () => settle!, unmount: view.unmount };
 }
@@ -73,12 +70,7 @@ describe("what goes through Tor now", () => {
       if (cmd === "tor_activity") return activity;
       return undefined;
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <TorSection tor={{ mode: "auto", socks_proxy: null }} />
-      </QueryClientProvider>,
-    );
+    renderWithQuery(<TorSection tor={{ mode: "auto", socks_proxy: null }} />);
   }
 
   it("says the server is reached without Tor while the built-in one still runs", async () => {
@@ -100,12 +92,7 @@ describe("what goes through Tor now", () => {
         return Promise.reject({ kind: "tor", message: "tor: no Tor proxy answers at 127.0.0.1:9050" });
       return undefined;
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <TorSection tor={{ mode: "system", socks_proxy: null }} />
-      </QueryClientProvider>,
-    );
+    renderWithQuery(<TorSection tor={{ mode: "system", socks_proxy: null }} />);
     await screen.findByText("No Tor proxy answers at 127.0.0.1:9050.");
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Test the connection" }));
@@ -163,12 +150,7 @@ describe("the SOCKS address", () => {
       }
       return undefined;
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <TorSection tor={{ mode: "auto", socks_proxy: null }} />
-      </QueryClientProvider>,
-    );
+    renderWithQuery(<TorSection tor={{ mode: "auto", socks_proxy: null }} />);
     const user = userEvent.setup();
     await waitFor(() => expect(radio("System Tor")).toBeEnabled());
 
@@ -191,12 +173,7 @@ describe("a SOCKS address the core refuses", () => {
       if (cmd === "set_tor_settings") return Promise.reject(error);
       return undefined;
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <TorSection tor={{ mode, socks_proxy: null }} />
-      </QueryClientProvider>,
-    );
+    renderWithQuery(<TorSection tor={{ mode, socks_proxy: null }} />);
     return userEvent.setup();
   }
 

@@ -18,6 +18,8 @@ export function useExportBackup() {
 
 export function usePreviewBackup() {
   return useMutation({
+    // Holds the password too: see useExportBackup.
+    gcTime: 0,
     mutationFn: (args: { source: string; password: string }) =>
       ipc.previewBackup(args.source, args.password),
   });
@@ -43,6 +45,8 @@ export function useImportBackup(activeNetwork: Network) {
   const client = useQueryClient();
   const invalidate = useInvalidateWallet();
   return useMutation({
+    // Holds the password too: see useExportBackup.
+    gcTime: 0,
     mutationFn: async (args: {
       source: string;
       password: string;

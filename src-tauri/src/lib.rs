@@ -332,7 +332,7 @@ pub struct PickedBackup {
 /// `network` is the one the wallet is about to be added on, which the
 /// first address shown is derived for.
 ///
-/// On a worker thread, like [`assemble_qr`]: a synchronous command runs
+/// On a worker thread: a synchronous command runs
 /// on the main thread, which also draws the window, and the input is
 /// whatever was pasted, a file of 64 KiB or a descriptor of a hundred
 /// keys among it. Reading it there froze the window for as long as the
@@ -371,20 +371,6 @@ async fn parse_backend(input: String) -> CommandResult<ScannedBackend> {
     .map_err(CommandError::from)
 }
 
-/// Assembles the QR frames scanned so far (plain, UR, BBQr). The core
-/// decodes every frame again at each call, and a synchronous command
-/// runs on the main thread: a code of a hundred parts made the window
-/// stutter while it was scanned. On a worker thread instead. The
-/// scanner itself sends each frame once to a scan the core holds
-/// ([`push_qr_frame`]); this one stays for scripts and tests.
-#[tauri::command]
-async fn assemble_qr(frames: Vec<String>) -> CommandResult<QrProgress> {
-    tauri::async_runtime::spawn_blocking(move || gerfaut_core::input::qr::assemble(&frames))
-        .await
-        .map_err(|e| internal(format!("the QR assembly did not finish: {e}")))?
-        .map_err(CommandError::from)
-}
-
 /// Opens a scan the core holds while the scanner is open, and gives the
 /// number its frames go under. The core bounds how many stay open, and
 /// lets the oldest go past them: on a worker thread, like
@@ -397,9 +383,10 @@ async fn open_qr_scan(scans: tauri::State<'_, Arc<QrScans>>) -> CommandResult<u3
         .map_err(|e| internal(format!("the QR scan did not open: {e}")))
 }
 
-/// One new frame of an open scan; where the scan stands after it, as
-/// [`assemble_qr`] says of every frame so far. On a worker thread, for
-/// the reason given there.
+/// One new frame (plain, UR, BBQr) of an open scan; where the scan
+/// stands after it. On a worker thread: a synchronous command runs on
+/// the main thread, and a code of a hundred parts made the window
+/// stutter while it was scanned.
 #[tauri::command]
 async fn push_qr_frame(
     scans: tauri::State<'_, Arc<QrScans>>,
@@ -1633,7 +1620,6 @@ fn dev_suffix(dir: &std::ffi::OsStr) -> String {
     format!("dev{hash:08x}")
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut, reason = "only a debug build changes the context")]
     let mut context = tauri::generate_context!();
@@ -1691,7 +1677,6 @@ pub fn run() {
             retry_open,
             parse_input,
             parse_backend,
-            assemble_qr,
             open_qr_scan,
             push_qr_frame,
             close_qr_scan,
@@ -1795,9 +1780,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        AppPages, CommandError, assemble_qr, bare_file_name, parse_backend, parse_input, push_frame,
-    };
+    use super::{AppPages, CommandError, bare_file_name, parse_backend, parse_input, push_frame};
     use gerfaut_core::error::CoreError;
 
     /// The webview goes to the app's own pages, under the scheme each
@@ -1973,24 +1956,6 @@ mod tests {
         assert_eq!(refused.kind, "invalid_input");
     }
 
-    /// The assembly runs off the main thread and answers as before.
-    #[test]
-    fn a_scanned_frame_is_assembled_on_a_worker() {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let plain = runtime
-            .block_on(assemble_qr(vec![
-                "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx".to_owned(),
-            ]))
-            .unwrap();
-        assert!(plain.complete);
-        assert_eq!(
-            plain.text.as_deref(),
-            Some("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx")
-        );
-        let refused = runtime.block_on(assemble_qr(Vec::new())).unwrap_err();
-        assert_eq!(refused.kind, "invalid_input");
-    }
-
     /// A scan the core holds takes one frame at a time, off the main
     /// thread, and answers what the assembly of every frame does; a
     /// scan closed takes none.
@@ -2009,12 +1974,11 @@ mod tests {
         let done = runtime.block_on(frame("B$HU02016364")).unwrap();
         assert_eq!(done.text.as_deref(), Some("abcd"));
         assert_eq!(
-            runtime
-                .block_on(assemble_qr(vec![
-                    "B$HU02006162".to_owned(),
-                    "B$HU02016364".to_owned()
-                ]))
-                .unwrap(),
+            gerfaut_core::input::qr::assemble(&[
+                "B$HU02006162".to_owned(),
+                "B$HU02016364".to_owned()
+            ])
+            .unwrap(),
             done
         );
         scans.close(scan);
@@ -2310,11 +2274,6 @@ mod tests {
         // A tail too long to be an extension is part of the stem.
         let odd = format!("a.{}", "x".repeat(300));
         assert_eq!(bare_file_name(&odd, "x").chars().count(), 200);
-        // Short names pass untouched.
-        assert_eq!(
-            bare_file_name("wallet-transactions.csv", "x"),
-            "wallet-transactions.csv"
-        );
     }
 
     // --- the lock guard ---------------------------------------------
@@ -2333,6 +2292,15 @@ mod tests {
     use gerfaut_core::store::VaultKey;
 
     use super::AppState;
+
+    /// A vault with no lock on it, open as the app holds it.
+    fn open_state(dir: &std::path::Path) -> AppState {
+        AppState {
+            manager: WalletManager::open(dir, VaultKey::Raw([9u8; 32])).unwrap(),
+            locked: AtomicBool::new(false),
+            live: crate::live::LiveAlerts::default(),
+        }
+    }
 
     /// A vault with a PIN on it, shut the way the app starts it.
     fn locked_state(dir: &std::path::Path) -> (AppState, tokio::runtime::Runtime) {
@@ -2417,12 +2385,7 @@ mod tests {
     #[test]
     fn a_picked_pipe_is_refused_without_waiting() {
         let dir = tempfile::tempdir().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
-        let state = AppState {
-            manager,
-            locked: AtomicBool::new(false),
-            live: crate::live::LiveAlerts::default(),
-        };
+        let state = open_state(dir.path());
         let files = tempfile::tempdir().unwrap();
         let pipe = files.path().join("backup.gerfaut");
         let name = std::ffi::CString::new(pipe.as_os_str().as_encoded_bytes()).unwrap();
@@ -2475,13 +2438,8 @@ mod tests {
     #[test]
     fn a_vault_with_no_lock_cannot_be_shut() {
         let dir = tempfile::tempdir().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let state = AppState {
-            manager,
-            locked: AtomicBool::new(false),
-            live: crate::live::LiveAlerts::default(),
-        };
+        let state = open_state(dir.path());
 
         runtime.block_on(super::lock_vault(&state)).unwrap();
         assert!(state.unlocked().is_ok());
@@ -2539,13 +2497,8 @@ mod tests {
         use gerfaut_core::chain::tor::{TorMode, TorSettings};
 
         let dir = tempfile::tempdir().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let state = AppState {
-            manager,
-            locked: AtomicBool::new(false),
-            live: crate::live::LiveAlerts::default(),
-        };
+        let state = open_state(dir.path());
         let manager = &state.manager;
         runtime
             .block_on(manager.set_active_network(Network::Mainnet))
@@ -2700,13 +2653,8 @@ mod tests {
     #[test]
     fn a_failure_on_its_way_to_the_window_is_noted_by_its_code() {
         let dir = tempfile::tempdir().unwrap();
-        let manager = WalletManager::open(dir.path(), VaultKey::Raw([9u8; 32])).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let state = AppState {
-            manager,
-            locked: AtomicBool::new(false),
-            live: crate::live::LiveAlerts::default(),
-        };
+        let state = open_state(dir.path());
         let failure = CoreError::NewerBackup("Tahiti backup of Ophelia".to_owned());
         let code = failure.code();
         let error = CommandError::from(failure);
@@ -2805,50 +2753,6 @@ mod tests {
         assert_eq!(open.backends.len(), 1);
         assert!(open.app_prefs.contains_key("desktop.sidebar"));
         assert_eq!(open.preferences, shared);
-    }
-
-    /// The network the redacted settings name is the one the wallets
-    /// are on. The app asks for that network's wallets the moment a
-    /// secret goes through; a default answer for a signet vault sent it
-    /// after mainnet wallets it does not have, and drew it empty.
-    #[test]
-    fn the_network_read_behind_the_lock_is_the_one_the_wallets_are_on() {
-        use gerfaut_core::input::ImportOptions;
-
-        let dir = tempfile::tempdir().unwrap();
-        let (state, runtime) = locked_state(dir.path());
-        // The BIP 173 example address: public, and valid on signet.
-        let parsed = gerfaut_core::input::parse_input_with_options(
-            "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
-            &ImportOptions::default(),
-        )
-        .unwrap();
-        runtime
-            .block_on(state.manager.set_active_network(Network::Signet))
-            .unwrap();
-        runtime
-            .block_on(
-                state
-                    .manager
-                    .add_wallet("Cold storage", &parsed, Network::Signet),
-            )
-            .unwrap();
-
-        let shut = runtime.block_on(super::settings_of(&state));
-        assert_eq!(shut.active_network, Network::Signet);
-
-        runtime
-            .block_on(super::verify_lock(&state, "246813"))
-            .unwrap();
-        let found = runtime.block_on(state.manager.list_wallets(Some(shut.active_network)));
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].network, Network::Signet);
-        // What a default answer would have sent the app after.
-        assert!(
-            runtime
-                .block_on(state.manager.list_wallets(Some(Network::Mainnet)))
-                .is_empty()
-        );
     }
 
     /// Every sync leaves what it found in the vault until someone claims

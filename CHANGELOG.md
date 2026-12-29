@@ -69,11 +69,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A wallet name no longer keeps invisible characters that change the order in which it is read, nor line breaks.
 - When two wallets hold the same coin and only one of them has seen it spent in a block, "All wallets" no longer counts it.
 - A transaction replaced by one that pays a higher fee no longer counts in "All wallets" beside its replacement, when only one of your wallets has seen the replacement. A payment from one of your wallets to another counts for both as soon as one of them has seen it.
+- When two of your wallets hold the same coin, the preview of a transaction takes its amount and state from the wallet that knows more about it. A watched address could replace the amount your own wallet had proven with the one a server gave. Change is marked as change whatever the order of your wallets.
+- In the preview of a transaction, the caution about an output too small for most nodes now goes by the type of its address: under 294 sats for P2WPKH, 330 for P2WSH and P2TR, and 546 for P2PKH. It used to show for every output under 546 sats.
+- On a watched address, a coin whose amount was already read keeps it when the server refuses to give the transaction that funded it.
+- Live watch could go quiet on a server that runs mempool, such as mempool.space, when your list of addresses changed while the server was refusing the previous one. It now follows the new list right away.
+- On such a server, Live watch no longer drops a working connection when looking up your transactions takes long. All your wallets used to sync again each time.
+- The details of an old mining reward could name the wrong block, such as block 486,604,799 for a transaction from 2012. The height now shows only when it is the one of its block.
+- In Settings › Network, a Bitcoin address or an extended public key typed as a server and followed by a port is refused for what it is. The message used to repeat it as a wrong host name.
 - When the connection drops between the preview and the confirmation, the Broadcast page says at once that the transaction could not be sent. It used to stay on "Broadcasting…", then send the transaction on its own when the network came back, even if you had left the page. In the same way, setting a lock, renaming or removing a wallet and choosing a server no longer wait for the network.
 - Offline, a wallet you had not opened yet shows what Gerfaut holds of it, where it used to stay on "Loading wallet…".
 - "Hide amounts" stays on when you unlock Gerfaut offline. The first unlock after a start could show the amounts until Gerfaut was closed.
 - Pressing Enter twice on the name of a new wallet adds it once. The next "Add a wallet" used to open on "already watched".
 - Closing "Export a backup" while it is being created drops that backup for good. Opened again quickly, the window could offer it, sealed with the previous password.
+- Gerfaut forgets the password of a backup when you close "Restore a backup", and the PIN or password of the app lock when you close its dialog. They used to stay in memory for a few minutes, or until you left the page.
+- Gerfaut keeps nothing of a private key or seed pasted in Broadcast by mistake. It was refused, but stayed in memory until you left the page, and a few minutes after.
+- Gerfaut keeps nothing of a private key or seed typed as a server or as the "SOCKS address" in Settings › Network, nor of one pasted in "Add a wallet" once you close the window. It was refused, but stayed in memory, and a server came back in its field when you opened the page again. A private key with a typo, or in hexadecimal, used to pass for the name of a server and be saved. It is now refused too.
+- The preview of a backup's node settings says when "Automatic" stands for several public servers, tried in turn, and when they are reached through Tor.
+- When a descriptor counts the same key twice, the Policy page and the Overview say which key is counted twice. When the threshold leaves a choice, the policy row only says how many keys there are.
+- When the PIN or the password could not be checked, the lock screen empties the field, as after a wrong one.
+- In Settings › Network, "This is my node" turns off when you type or scan the address of another server, and comes back with the address you set it for.
 
 ### Security
 
@@ -83,6 +97,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On mainnet, when a server replaces a block your wallet already holds, below its latest blocks, it must now prove the height of the new block too.
 - Copying a private value no longer falls back to the ordinary clipboard once the app has locked.
 - A start that fails prints the kind of error to the terminal, never a path or a message from the vault.
+- When a server answers without TLS, or without HTTPS, the test under Save backend first says that, if encryption worked there before, something may be answering in the server's place: keep it on and try another network. Turning it off comes last. For a .onion address, which Tor already encrypts, the advice is unchanged.
 
 ## [0.1.1] - 2026-12-06
 

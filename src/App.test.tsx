@@ -1,9 +1,8 @@
-import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { onlineManager } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "./App";
 import type {
   LockVerdict,
   Settings,
@@ -17,6 +16,7 @@ import { useLock } from "./state/lock";
 import { useUi } from "./state/store";
 import { coreCase } from "./test/core";
 import { PREFERENCES, PRICE_TABLE } from "./test/fixtures";
+import { testClient } from "./test/render";
 import {
   FINGERPRINT,
   openSettings,
@@ -437,12 +437,57 @@ describe("navigation", () => {
   });
 });
 
-describe("the app lock", () => {
-  const LOCKED: Settings = {
-    ...SETTINGS,
-    app_lock: { kind: "pin", biometric: false },
-  };
+/** A vault behind a PIN. */
+const LOCKED: Settings = {
+  ...SETTINGS,
+  app_lock: { kind: "pin", biometric: false },
+};
 
+/** The locked vault, which answers each secret tried with the next of
+    `verdicts`; `seen` collects every command asked. */
+function mockLocked(
+  verdicts: LockVerdict[],
+  prefs?: Record<string, string>,
+  seen?: string[],
+) {
+  const settings = prefs ? { ...LOCKED, app_prefs: prefs } : LOCKED;
+  let attempt = 0;
+  mockIPC((cmd) => {
+    seen?.push(cmd);
+    switch (cmd) {
+      case "startup_failure":
+        return null;
+      case "lock_app":
+        return undefined;
+      case "get_settings":
+        return settings;
+      case "app_lock":
+        return settings.app_lock;
+      case "verify_app_lock":
+        return verdicts[Math.min(attempt++, verdicts.length - 1)];
+      case "list_wallets":
+        return [WALLET];
+      case "wallet_snapshot":
+        return SNAPSHOT;
+      case "utxos":
+        return [];
+      case "receive_addresses":
+        return receiveEntries(0);
+      case "fetch_price_history":
+        return PRICE_HISTORY;
+      case "price_table":
+        return PRICE_TABLE;
+      case "set_app_pref":
+        return undefined;
+      case "sync_all":
+        return { reports: [], failures: [] };
+      default:
+        throw new Error(`unexpected command ${cmd}`);
+    }
+  });
+}
+
+describe("the app lock", () => {
   beforeEach(() => {
     useLock.setState({ lock: null, locked: false, seen: false });
     document.documentElement.removeAttribute("data-theme");
@@ -453,46 +498,6 @@ describe("the app lock", () => {
     useUi.setState({ theme: "light" });
     document.documentElement.removeAttribute("data-theme");
   });
-
-  function mockLocked(
-    verdicts: LockVerdict[],
-    prefs?: Record<string, string>,
-    seen?: string[],
-  ) {
-    const settings = prefs ? { ...LOCKED, app_prefs: prefs } : LOCKED;
-    let attempt = 0;
-    mockIPC((cmd) => {
-      seen?.push(cmd);
-      switch (cmd) {
-        case "lock_app":
-          return undefined;
-        case "get_settings":
-          return settings;
-        case "app_lock":
-          return settings.app_lock;
-        case "verify_app_lock":
-          return verdicts[Math.min(attempt++, verdicts.length - 1)];
-        case "list_wallets":
-          return [WALLET];
-        case "wallet_snapshot":
-          return SNAPSHOT;
-        case "utxos":
-          return [];
-        case "receive_addresses":
-          return receiveEntries(0);
-        case "fetch_price_history":
-          return PRICE_HISTORY;
-        case "price_table":
-          return PRICE_TABLE;
-        case "set_app_pref":
-          return undefined;
-        case "sync_all":
-          return { reports: [], failures: [] };
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
-    });
-  }
 
   it("opens locked, with nothing of a wallet behind it", async () => {
     mockLocked([{ unlocked: false, failures: 1, retry_after_secs: 0 }]);
@@ -542,47 +547,20 @@ describe("the app lock", () => {
     // a wallet and an amount over it. Locking cannot take back the ones
     // the system already showed — that is what masking is for — but it
     // must not add to them. The refresh is not dropped, only held back.
-    let syncs = 0;
-    mockIPC((cmd) => {
-      switch (cmd) {
-        case "get_settings":
-          return LOCKED;
-        case "app_lock":
-          return LOCKED.app_lock;
-        case "verify_app_lock":
-          return { unlocked: true, failures: 0, retry_after_secs: 0 };
-        case "list_wallets":
-          return [WALLET];
-        case "wallet_snapshot":
-          return SNAPSHOT;
-        case "utxos":
-          return [];
-        case "receive_addresses":
-          return receiveEntries(0);
-        case "fetch_price_history":
-          return PRICE_HISTORY;
-        case "price_table":
-          return PRICE_TABLE;
-        case "set_app_pref":
-          return undefined;
-        case "sync_all":
-          syncs += 1;
-          return { reports: [], failures: [] };
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
-    });
+    const seen: string[] = [];
+    mockLocked([{ unlocked: true, failures: 0, retry_after_secs: 0 }], undefined, seen);
+    const syncs = () => seen.filter((cmd) => cmd === "sync_all").length;
     renderApp();
     const user = userEvent.setup();
 
     await screen.findByText("Locked");
-    expect(syncs).toBe(0);
+    expect(syncs()).toBe(0);
 
     await user.type(screen.getByLabelText("PIN"), "1234");
     await user.click(screen.getByRole("button", { name: /unlock/i }));
     await screen.findByRole("navigation", { name: "Navigation" });
 
-    await waitFor(() => expect(syncs).toBe(1));
+    await waitFor(() => expect(syncs()).toBe(1));
   });
 
   /** Behind the lock the vault answers the theme alone. After the
@@ -714,6 +692,28 @@ describe("the app lock", () => {
     expect(status.textContent).toBe("");
   });
 
+  it("empties the field when the PIN could not be checked, and says why", async () => {
+    walletIpc({
+      get_settings: () => LOCKED,
+      app_lock: () => LOCKED.app_lock,
+      lock_app: () => undefined,
+      verify_app_lock: () => Promise.reject({ kind: "vault", message: "disk full" }),
+    });
+    renderApp();
+    const user = userEvent.setup();
+    const field = await screen.findByLabelText("PIN");
+
+    await user.type(field, "1234");
+    await user.click(screen.getByRole("button", { name: /unlock/i }));
+
+    const status = screen.getByRole("status");
+    await waitFor(() => expect(status).toHaveTextContent("Disk full."));
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+    // The PIN was not refused: no Alerte edge for a failure of the check.
+    expect(field).not.toHaveAttribute("aria-invalid");
+  });
+
   it("counts down the wait the core imposes, and refuses to try meanwhile", async () => {
     mockLocked([{ unlocked: false, failures: 3, retry_after_secs: 5 }]);
     renderApp();
@@ -796,16 +796,10 @@ describe("the app lock", () => {
       subtree: true,
     });
 
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
+    const client = testClient();
     client.setQueryData(["wallets", "signet"], [WALLET]);
     try {
-      render(
-        <QueryClientProvider client={client}>
-          <App />
-        </QueryClientProvider>,
-      );
+      renderApp(client);
       await screen.findByText("Locked");
     } finally {
       observer.disconnect();
@@ -841,12 +835,7 @@ describe("the app lock", () => {
   it("Ctrl+L shuts the vault and empties what it had answered", async () => {
     const seen: string[] = [];
     mockLocked([{ unlocked: true, failures: 0, retry_after_secs: 0 }], undefined, seen);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <App />
-      </QueryClientProvider>,
-    );
+    const { client } = renderApp();
     const user = userEvent.setup();
 
     await user.type(await screen.findByLabelText("PIN"), "1234");
@@ -875,45 +864,9 @@ describe("the app lock", () => {
   });
 
   it("Ctrl+L keeps the startup answer, so the lock screen comes straight up", async () => {
-    let asked = 0;
-    mockIPC((cmd) => {
-      switch (cmd) {
-        case "startup_failure":
-          asked += 1;
-          return null;
-        case "lock_app":
-        case "set_app_pref":
-          return undefined;
-        case "get_settings":
-          return LOCKED;
-        case "app_lock":
-          return LOCKED.app_lock;
-        case "verify_app_lock":
-          return { unlocked: true, failures: 0, retry_after_secs: 0 };
-        case "list_wallets":
-          return [WALLET];
-        case "wallet_snapshot":
-          return SNAPSHOT;
-        case "utxos":
-          return [];
-        case "receive_addresses":
-          return receiveEntries(0);
-        case "fetch_price_history":
-          return PRICE_HISTORY;
-        case "price_table":
-          return PRICE_TABLE;
-        case "sync_all":
-          return { reports: [], failures: [] };
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
-    });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <App />
-      </QueryClientProvider>,
-    );
+    const seen: string[] = [];
+    mockLocked([{ unlocked: true, failures: 0, retry_after_secs: 0 }], undefined, seen);
+    const { client } = renderApp();
     const user = userEvent.setup();
 
     await user.type(await screen.findByLabelText("PIN"), "1234");
@@ -924,7 +877,7 @@ describe("the app lock", () => {
     expect(screen.queryByText("Opening vault…")).not.toBeInTheDocument();
     await screen.findByText("Locked");
     expect(client.getQueryData(["startup"])).toBeNull();
-    expect(asked).toBe(1);
+    expect(seen.filter((cmd) => cmd === "startup_failure")).toHaveLength(1);
   });
 
   it("asks the vault about its own network from the first read after an unlock", async () => {
@@ -1024,8 +977,10 @@ describe("the welcome tour", () => {
     useLock.setState({ lock: null, locked: false, seen: false });
   });
 
-  function mockEmptyVault(prefs: Record<string, string>) {
-    mockIPC((cmd) => {
+  /** A vault with nothing in it, which keeps the preferences written to
+      it in `prefs` and lists them in `written`. */
+  function mockEmptyVault(prefs: Record<string, string>, written: string[] = []) {
+    mockIPC((cmd, args) => {
       switch (cmd) {
         case "get_settings":
           return { ...SETTINGS, app_prefs: prefs };
@@ -1033,8 +988,12 @@ describe("the welcome tour", () => {
           return [];
         case "app_lock":
           return null;
-        case "set_app_pref":
+        case "set_app_pref": {
+          const { key, value } = args as { key: string; value: string };
+          written.push(`${key}=${value}`);
+          prefs[key] = value;
           return undefined;
+        }
         case "sync_all":
           return { reports: [], failures: [] };
         default:
@@ -1065,41 +1024,7 @@ describe("the welcome tour", () => {
     // read as empty for the frame before it was read at all — and an
     // unlock always starts from that frame, the curtain having emptied
     // the cache.
-    const LOCKED: Settings = {
-      ...SETTINGS,
-      app_prefs: {},
-      app_lock: { kind: "pin", biometric: false },
-    };
-    mockIPC((cmd) => {
-      switch (cmd) {
-        case "get_settings":
-          return LOCKED;
-        case "app_lock":
-          return LOCKED.app_lock;
-        case "lock_app":
-          return undefined;
-        case "verify_app_lock":
-          return { unlocked: true, failures: 0, retry_after_secs: 0 };
-        case "list_wallets":
-          return [WALLET];
-        case "wallet_snapshot":
-          return SNAPSHOT;
-        case "utxos":
-          return [];
-        case "receive_addresses":
-          return receiveEntries(0);
-        case "fetch_price_history":
-          return PRICE_HISTORY;
-        case "price_table":
-          return PRICE_TABLE;
-        case "set_app_pref":
-          return undefined;
-        case "sync_all":
-          return { reports: [], failures: [] };
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
-    });
+    mockLocked([{ unlocked: true, failures: 0, retry_after_secs: 0 }], {});
     renderApp();
     const user = userEvent.setup();
 
@@ -1121,25 +1046,7 @@ describe("the welcome tour", () => {
 
   it("walking to the end remembers it", async () => {
     const prefs: Record<string, string> = {};
-    mockIPC((cmd, args) => {
-      switch (cmd) {
-        case "get_settings":
-          return { ...SETTINGS, app_prefs: prefs };
-        case "list_wallets":
-          return [];
-        case "app_lock":
-          return null;
-        case "set_app_pref": {
-          const { key, value } = args as { key: string; value: string };
-          prefs[key] = value;
-          return undefined;
-        }
-        case "sync_all":
-          return { reports: [], failures: [] };
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
-    });
+    mockEmptyVault(prefs);
     renderApp();
     const user = userEvent.setup();
 
@@ -1157,10 +1064,6 @@ describe("the welcome tour", () => {
   });
 
   it("is taken down by the lock, and a replay does not come back behind it", async () => {
-    const LOCKED: Settings = {
-      ...SETTINGS,
-      app_lock: { kind: "pin", biometric: false },
-    };
     mockIPC((cmd) => {
       switch (cmd) {
         case "get_settings":
@@ -1201,28 +1104,8 @@ describe("the welcome tour", () => {
   });
 
   it("is one tour, replayed from About and retired for good on Skip", async () => {
-    const prefs: Record<string, string> = { "onboarding.seen": "1" };
     const written: string[] = [];
-    mockIPC((cmd, args) => {
-      switch (cmd) {
-        case "get_settings":
-          return { ...SETTINGS, app_prefs: prefs };
-        case "list_wallets":
-          return [];
-        case "app_lock":
-          return null;
-        case "set_app_pref": {
-          const { key, value } = args as { key: string; value: string };
-          written.push(`${key}=${value}`);
-          prefs[key] = value;
-          return undefined;
-        }
-        case "sync_all":
-          return { reports: [], failures: [] };
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
-    });
+    mockEmptyVault({ "onboarding.seen": "1" }, written);
     renderApp();
     const user = userEvent.setup();
     expect(await screen.findByText(/no wallets watched yet/i)).toBeInTheDocument();

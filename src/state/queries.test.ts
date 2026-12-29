@@ -1,12 +1,11 @@
-import { createElement } from "react";
-import type { ReactNode } from "react";
-import { MutationCache, QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { MutationCache, QueryClient, onlineManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FALSE_PROOF } from "../lib/ipc";
 import type { PriceHistory, PriceQuote, PriceReading, SyncAllReport, WalletMeta } from "../lib/ipc";
 import { coreCase } from "../test/core";
+import { providerFor } from "../test/render";
 import { useUi } from "./store";
 import {
   keys,
@@ -112,9 +111,7 @@ describe("a sync refused for a false proof", () => {
     });
     useUi.setState({ syncErrors: {} });
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client }, children);
-    const { result } = renderHook(() => useSyncWallet(), { wrapper });
+    const { result } = renderHook(() => useSyncWallet(), { wrapper: providerFor(client) });
 
     result.current.mutate("w1");
     await waitFor(() => expect(useUi.getState().syncErrors.w1).toBe(FALSE_PROOF));
@@ -132,9 +129,7 @@ describe("a sync refused for a false proof", () => {
     });
     useUi.setState({ syncErrors: {} });
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client }, children);
-    const { result } = renderHook(() => useSyncAll(), { wrapper });
+    const { result } = renderHook(() => useSyncAll(), { wrapper: providerFor(client) });
 
     result.current("signet");
     await waitFor(() => expect(useUi.getState().syncErrors.w1).toBe(FALSE_PROOF));
@@ -149,9 +144,7 @@ describe("a sync of every wallet", () => {
   });
 
   function mount(client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })) {
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client }, children);
-    return renderHook(() => ({ all: useSyncAll(), one: useSyncWallet() }), { wrapper });
+    return renderHook(() => ({ all: useSyncAll(), one: useSyncWallet() }), { wrapper: providerFor(client) });
   }
 
   beforeEach(() => {
@@ -243,9 +236,7 @@ describe("a removed wallet", () => {
       syncErrors: { w1: "timed out", w2: "timed out" },
       syncTurns: { w1: { ticket: 1, running: false }, w2: { ticket: 2, running: false } },
     });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client }, children);
-    const { result } = renderHook(() => useRemoveWallet(), { wrapper });
+    const { result } = renderHook(() => useRemoveWallet(), { wrapper: providerFor(client) });
 
     result.current.mutate("w1");
     await waitFor(() => expect(useUi.getState().activeWalletId).toBeNull());
@@ -281,9 +272,7 @@ describe("a removed wallet", () => {
       unsynced: 0,
     });
     useUi.setState({ activeWalletId: "w1" });
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client }, children);
-    const { result } = renderHook(() => useRemoveWallet(), { wrapper });
+    const { result } = renderHook(() => useRemoveWallet(), { wrapper: providerFor(client) });
 
     result.current.mutate("w1");
     await waitFor(() => expect(result.current.isSuccess || result.current.isError).toBe(true));

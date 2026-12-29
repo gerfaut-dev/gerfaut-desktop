@@ -102,6 +102,17 @@ export function ScanQrModal({
       void scan.then((id) => ipc.closeQrScan(id)).catch(() => undefined);
     };
 
+    // Nothing read is kept past its use: the frames go when the scan
+    // ends or the scanner closes. Not before, or the camera still on the
+    // same code would send it again.
+    const forget = () => {
+      lone = null;
+      seen.clear();
+      refused.clear();
+      waiting.length = 0;
+      queued.clear();
+    };
+
     // A fresh scan in the core, the old one let go. After any failure:
     // the core starts its own scan over when it refuses, but a scan it
     // dropped (more scans open than it keeps), one that never opened, or
@@ -143,6 +154,7 @@ export function ScanQrModal({
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((track) => track.stop());
       release();
+      forget();
       // The camera is off: the screen it leaves is a page like any other.
       endExcursion();
     };
@@ -180,11 +192,14 @@ export function ScanQrModal({
             const result = await ipc.pushQrFrame(await scan, frame);
             if (done) return;
             setError(null);
-            setProgress(result);
+            // The state outlives the scanner's closing: a count goes in
+            // it, never what the whole code says.
+            setProgress(result.complete ? null : result);
             if (result.complete) {
               if (result.text) {
                 done = true;
                 release();
+                forget();
                 onScanRef.current(result.text, result.warnings);
                 onCloseRef.current();
                 return;
@@ -284,6 +299,7 @@ export function ScanQrModal({
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((track) => track.stop());
       release();
+      forget();
       endExcursion();
     };
   }, [open]);

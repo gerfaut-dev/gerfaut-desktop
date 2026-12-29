@@ -1,10 +1,9 @@
-import { createElement } from "react";
-import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Network, Settings } from "../lib/ipc";
+import { providerFor } from "../test/render";
 import { keys, useSyncAll } from "./queries";
 import { useUi } from "./store";
 
@@ -13,9 +12,7 @@ import { useUi } from "./store";
 async function failOn(network: Network) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   client.setQueryData(keys.settings, { active_network: "signet" } as Settings);
-  const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client }, children);
-  const { result } = renderHook(() => useSyncAll(), { wrapper });
+  const { result } = renderHook(() => useSyncAll(), { wrapper: providerFor(client) });
   act(() => result.current(network));
   await waitFor(() => expect(client.isMutating()).toBe(0));
   return useUi.getState().toast;

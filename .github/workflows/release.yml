@@ -1,6 +1,12 @@
 # Builds every file of a release on each `v*` tag and attaches them to a
 # draft GitHub Release: review it, sign it with scripts/sign-release.ps1,
-# then click Publish.
+# then publish it:
+#
+#   gh release edit <tag> --repo gerfaut-wallet/gerfaut-desktop --draft=false --latest
+#
+# or, for a release candidate (-rc.N), which is never the latest one:
+#
+#   gh release edit <tag> --repo gerfaut-wallet/gerfaut-desktop --draft=false --prerelease --latest=false
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
@@ -254,6 +260,11 @@ jobs:
             assets="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
             foreign="$(LC_ALL=C comm -23 <(LC_ALL=C sort <<<"$assets") <(printf '%s\n' "${files[@]##*/}" | LC_ALL=C sort))"
             [ -z "$foreign" ] || { echo "::error::the draft of $GITHUB_REF_NAME holds files this run did not build: ${foreign//$'\n'/, }. Remove them, or delete the draft, then run this job again."; exit 1; }
+            # The box and the title are set again, in case they changed
+            # since the draft was made.
+            prerelease=false
+            [[ "$version" != *-rc.* ]] || prerelease=true
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease="$prerelease" --title "$title"
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
           else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \

@@ -1,11 +1,12 @@
 import { clsx } from "clsx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Notice } from "../../components/Notice";
 import { OnionIcon } from "../../components/icons/OnionIcon";
 import { CardFoot } from "../../components/Strip";
 import type { TorMode, TorRoute, TorSettings, TorStatus } from "../../lib/ipc";
+import { hostLooksLikeKey } from "../../lib/typedKey";
 import { ipc, isKind, plainMessage } from "../../lib/ipc";
 import { torLine } from "../../lib/torLine";
 import { keys, useTorActivity } from "../../state/queries";
@@ -80,13 +81,21 @@ export function TorSection({ tor }: { tor: TorSettings }) {
   const [mode, setMode] = useState(tor.mode);
   useEffect(() => setMode(tor.mode), [tor.mode]);
 
-  const save = useMutation({
-    mutationFn: (next: TorSettings) => ipc.setTorSettings(next),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: keys.settings });
-      void client.invalidateQueries({ queryKey: keys.torStatus });
-    },
-  });
+  /** The last save asked for: a refusal of an earlier one is stale. */
+  const lastSave = useRef(0);
+  // No mutation, which would keep a key pasted here by mistake.
+  const save = (next: TorSettings, refused: (error: unknown) => void) => {
+    const ticket = ++lastSave.current;
+    ipc.setTorSettings(next).then(
+      () => {
+        void client.invalidateQueries({ queryKey: keys.settings });
+        void client.invalidateQueries({ queryKey: keys.torStatus });
+      },
+      (error: unknown) => {
+        if (ticket === lastSave.current) refused(error);
+      },
+    );
+  };
 
   const connect = useMutation({
     mutationFn: () => ipc.torConnect(),
@@ -144,21 +153,20 @@ export function TorSection({ tor }: { tor: TorSettings }) {
     // typing one goes with it, even before the vault has answered the
     // save that leaving the field made.
     const typed = proxy.trim();
-    save.mutate(
-      { mode, socks_proxy: typed === "" ? null : typed, ...next },
-      {
-        onError: (error) => {
-          setMode(tor.mode);
-          // The address is all the core refuses in these settings, and a
-          // mode carries it along. The built-in Tor shows no field to
-          // say it under.
-          const ofTheField =
-            tor.mode !== "embedded" &&
-            (next.mode === undefined || isKind(error, "invalid_input"));
-          (ofTheField ? setProxyProblem : setProblem)(sentence(plainMessage(error)));
-        },
-      },
-    );
+    if (hostLooksLikeKey(typed)) {
+      setMode(tor.mode);
+      setProxyProblem("This does not look like the address of a Tor proxy.");
+      return;
+    }
+    save({ mode, socks_proxy: typed === "" ? null : typed, ...next }, (error) => {
+      setMode(tor.mode);
+      // The address is all the core refuses in these settings, and a
+      // mode carries it along. The built-in Tor shows no field to say it
+      // under.
+      const ofTheField =
+        tor.mode !== "embedded" && (next.mode === undefined || isKind(error, "invalid_input"));
+      (ofTheField ? setProxyProblem : setProblem)(sentence(plainMessage(error)));
+    });
   };
 
   return (

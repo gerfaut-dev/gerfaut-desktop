@@ -18,8 +18,6 @@ Layout of an rpm file: a 96-byte lead, the signature header (padded to
 carries digests of what follows it.
 """
 
-from __future__ import annotations
-
 import hashlib
 import struct
 import sys

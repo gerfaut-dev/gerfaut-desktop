@@ -199,6 +199,11 @@ export function CertificatesSection({ certs }: { certs: Record<string, string> }
   const hosts = Object.keys(certs).sort();
   if (hosts.length === 0) return null;
 
+  const close = () => {
+    setPending(null);
+    setFailure(null);
+  };
+
   return (
     <SectionCard icon={<ShieldCheck size={20} strokeWidth={1.5} />} title="Trusted certificates">
       <ul className="flex flex-col divide-y divide-border">
@@ -230,10 +235,7 @@ export function CertificatesSection({ certs }: { certs: Record<string, string> }
       {pending && (
         <Modal
           open
-          onClose={() => {
-            setPending(null);
-            setFailure(null);
-          }}
+          onClose={close}
           centered
           width={440}
           title="Forget this certificate?"
@@ -246,10 +248,7 @@ export function CertificatesSection({ certs }: { certs: Record<string, string> }
           <div className="mt-4 flex items-center justify-end gap-3">
             <Button
               variant="secondary"
-              onClick={() => {
-                setPending(null);
-                setFailure(null);
-              }}
+              onClick={close}
             >
               Cancel
             </Button>
