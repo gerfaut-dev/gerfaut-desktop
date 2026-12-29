@@ -86,6 +86,43 @@ function letterOf(label: string): string {
   return label.startsWith("Key ") ? label.slice(4) : label;
 }
 
+/** The keys a threshold of the condition names more than once, each
+    with the most times one threshold names it. The same extended key at
+    two places is two keys to miniscript and one person to the user. */
+function repeatedKeys(condition: Condition): Map<string, number> {
+  const repeated = new Map<string, number>();
+  visit(condition, (node) => {
+    if (node.kind !== "thresh") return;
+    const counts = new Map<string, number>();
+    for (const item of node.items) {
+      if (item.kind === "key") counts.set(item.key_id, (counts.get(item.key_id) ?? 0) + 1);
+    }
+    for (const [id, count] of counts) {
+      if (count > Math.max(1, repeated.get(id) ?? 0)) repeated.set(id, count);
+    }
+  });
+  return repeated;
+}
+
+/** What a sentence adds after a threshold that repeats a key, in
+    gerfaut-core's words: ", Key A counted twice", or ", counted twice"
+    when the subject is that key's own name. Empty when none repeats. */
+function repeatWords(condition: Condition, keys: PolicyKey[], subject: string): string {
+  const phrases = [...repeatedKeys(condition)].map(([id, count]) => {
+    const label = labelOf(id, keys);
+    const times = count === 2 ? "twice" : `${count} times`;
+    return label === subject ? `counted ${times}` : `${label} counted ${times}`;
+  });
+  return phrases.length === 0 ? "" : `, ${joinWords(phrases, "and")}`;
+}
+
+/** Keys that must all sign, each counted once: one named twice is still
+    one key to hold. */
+function allOf(items: Condition[]): { k: number; n: number } {
+  const count = new Set(items.map((item) => (item.kind === "key" ? item.key_id : item))).size;
+  return { k: count, n: count };
+}
+
 /** The threshold of keys a condition comes down to, once its locks and
     secrets are set aside: `and(pk(A), older(N))` is one key of one,
     `and(thresh(2, A, B, C), older(N))` is two of three. Null when the
@@ -95,6 +132,7 @@ function keyThreshold(condition: Condition): { k: number; n: number } | null {
   if (condition.kind === "key") return { k: 1, n: 1 };
   if (condition.kind !== "thresh") return null;
   if (condition.items.every((item) => item.kind === "key")) {
+    if (condition.k === condition.n) return allOf(condition.items);
     return { k: condition.k, n: condition.n };
   }
   if (condition.k !== condition.n) return null;
@@ -103,7 +141,7 @@ function keyThreshold(condition: Condition): { k: number; n: number } | null {
   );
   if (members.length === 1) return keyThreshold(members[0]);
   if (members.length > 0 && members.every((item) => item.kind === "key")) {
-    return { k: members.length, n: members.length };
+    return allOf(members);
   }
   return null;
 }
@@ -391,7 +429,9 @@ export function describePolicy(snapshot: PolicySnapshot): string {
     case "multisig": {
       const condition = multisigCondition(snapshot);
       const subject = condition ? keySubject(condition, snapshot.keys) : null;
-      return condition && subject ? `${subject} ${keyVerb(condition)}.` : "";
+      return condition && subject
+        ? `${subject} ${keyVerb(condition)}${repeatWords(condition, snapshot.keys, subject)}.`
+        : "";
     }
     case "miniscript":
       return snapshot.branches.map((branch) => branchSentence(branch, snapshot)).join(" ");
@@ -414,12 +454,18 @@ function branchSentence(branch: PolicyBranch, snapshot: PolicySnapshot): string 
   const secret = branch.state.kind === "needs_preimage";
   if (secret) clauses.push(...preimageClauses(branch.condition));
   const tail = clauses.length > 0 ? ` ${joinWords(clauses, "and")}` : "";
+  const end = (subject: string) =>
+    `${tail}${repeatWords(branch.condition, snapshot.keys, subject)}.`;
   if (isNamedRole(branch.role)) {
-    return `${roleSubject(branch.condition, branch.role, snapshot.keys)} can spend${tail}.`;
+    const role = roleSubject(branch.condition, branch.role, snapshot.keys);
+    return `${role} can spend${end(role)}`;
   }
   const subject = keySubject(branch.condition, snapshot.keys);
-  if (subject === null) return `${plainSubject(branch.condition, snapshot.keys)} can spend${tail}.`;
-  return `${subject} ${secret ? "can spend" : keyVerb(branch.condition)}${tail}.`;
+  if (subject === null) {
+    const spelled = plainSubject(branch.condition, snapshot.keys);
+    return `${spelled} can spend${end(spelled)}`;
+  }
+  return `${subject} ${secret ? "can spend" : keyVerb(branch.condition)}${end(subject)}`;
 }
 
 /** "A recovery key", "An emergency key", "Any of 2 recovery keys",
@@ -612,11 +658,17 @@ export function coinWords(branch: PolicyBranch, outpoint: string): CoinWords | n
   }
 }
 
-/** "1 key", "2 of 3 keys", "Any of 3 keys": the keys alone. */
+/** "1 key", "2 of 3 keys", "Any of 3 keys": the keys alone. A choice
+    among places where one key stands twice is no choice among that many
+    keys: the row then only counts them. */
 function keysDigest(snapshot: PolicySnapshot): PolicyDigest {
   const condition = multisigCondition(snapshot);
   const threshold = condition ? keyThreshold(condition) : null;
-  if (threshold && threshold.n > 1) {
+  const repeats =
+    condition !== null && threshold !== null && threshold.k < threshold.n
+      ? repeatedKeys(condition).size > 0
+      : false;
+  if (threshold && threshold.n > 1 && !repeats) {
     const figure = threshold.k === 1 ? `Any of ${threshold.n}` : `${threshold.k} of ${threshold.n}`;
     return { figure, label: "keys" };
   }
