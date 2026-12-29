@@ -95,6 +95,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On mainnet, when a server replaces a block your wallet already holds, below its latest blocks, it must now prove the height of the new block too.
 - Copying a private value no longer falls back to the ordinary clipboard once the app has locked.
 - A start that fails prints the kind of error to the terminal, never a path or a message from the vault.
+- When a server answers without TLS, or without HTTPS, the test under Save backend first says that, if encryption worked there before, something may be answering in the server's place: keep it on and try another network. Turning it off comes last. For a .onion address, which Tor already encrypts, the advice is unchanged.
 
 ## [0.1.1] - 2026-12-06
 

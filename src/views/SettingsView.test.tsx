@@ -549,13 +549,28 @@ describe("testing the backend once saved", () => {
       ELECTRUM,
       failed({ problem: "not_tls" }),
       "Could not connect to node.local:50002",
-      "This port does not use TLS. Turn TLS off, or use the server's TLS port (often 50002).",
+      "This port answered without TLS. If TLS worked here before, something may be answering in the server's place: keep TLS on and try another network. Otherwise, use the server's TLS port (often 50002), or turn TLS off if it has none.",
     ],
     [
       "https on an Esplora server without it",
       ESPLORA,
       failed({ host: "node.local", problem: "not_tls" }),
       "Could not connect to node.local",
+      "This address answered without HTTPS. If HTTPS worked here before, something may be answering in the server's place: keep https:// and try another network. Otherwise, the server may only answer over http://.",
+    ],
+    [
+      // Tor already encrypts the way to an onion service: TLS adds little.
+      "TLS on an onion Electrum port without it",
+      ELECTRUM,
+      failed({ host: "abcdef.onion:50002", problem: "not_tls", tor: true }),
+      "Could not connect to abcdef.onion:50002",
+      "This port does not use TLS. Turn TLS off, or use the server's TLS port (often 50002).",
+    ],
+    [
+      "https on an onion Esplora server without it",
+      ESPLORA,
+      failed({ host: "abcdef.onion", problem: "not_tls", tor: true }),
+      "Could not connect to abcdef.onion",
       "This address does not use HTTPS. Use http:// instead.",
     ],
     [
