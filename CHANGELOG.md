@@ -86,6 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Gerfaut keeps nothing of a private key or seed typed as a server or as the "SOCKS address" in Settings › Network, nor of one pasted in "Add a wallet" once you close the window. It was refused, but stayed in memory, and a server came back in its field when you opened the page again. A private key with a typo, or in hexadecimal, used to pass for the name of a server and be saved. It is now refused too.
 - The preview of a backup's node settings says when "Automatic" stands for several public servers, tried in turn, and when they are reached through Tor.
 - When a descriptor counts the same key twice, the Policy page and the Overview say which key is counted twice. When the threshold leaves a choice, the policy row only says how many keys there are.
+- When the PIN or the password could not be checked, the lock screen empties the field, as after a wrong one.
 
 ### Security
 

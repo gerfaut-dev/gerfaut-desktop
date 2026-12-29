@@ -66,6 +66,7 @@ export function LockScreen() {
         setMessage(pin ? "Wrong PIN" : "Wrong password");
       }
     } catch (error) {
+      setSecret("");
       setMessage(sentence(plainMessage(error)));
     } finally {
       setChecking(false);

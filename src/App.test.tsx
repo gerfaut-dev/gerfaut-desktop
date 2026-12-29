@@ -692,6 +692,28 @@ describe("the app lock", () => {
     expect(status.textContent).toBe("");
   });
 
+  it("empties the field when the PIN could not be checked, and says why", async () => {
+    walletIpc({
+      get_settings: () => LOCKED,
+      app_lock: () => LOCKED.app_lock,
+      lock_app: () => undefined,
+      verify_app_lock: () => Promise.reject({ kind: "vault", message: "disk full" }),
+    });
+    renderApp();
+    const user = userEvent.setup();
+    const field = await screen.findByLabelText("PIN");
+
+    await user.type(field, "1234");
+    await user.click(screen.getByRole("button", { name: /unlock/i }));
+
+    const status = screen.getByRole("status");
+    await waitFor(() => expect(status).toHaveTextContent("Disk full."));
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+    // The PIN was not refused: no Alerte edge for a failure of the check.
+    expect(field).not.toHaveAttribute("aria-invalid");
+  });
+
   it("counts down the wait the core imposes, and refuses to try meanwhile", async () => {
     mockLocked([{ unlocked: false, failures: 3, retry_after_secs: 5 }]);
     renderApp();
