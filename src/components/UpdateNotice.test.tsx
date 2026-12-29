@@ -339,7 +339,7 @@ describe("release candidates", () => {
   }
 
   it("are off until asked for, and asking sends nothing to the site", async () => {
-    const core = mockCore({ finds: null, due: false, candidate: "0.2.0-rc.1" });
+    const core = mockCore({ finds: null, due: false, candidate: "9.0.0-rc.1" });
     renderApp();
     const user = userEvent.setup();
     await settled(core);
@@ -347,12 +347,12 @@ describe("release candidates", () => {
 
     await openAbout(user);
     expect(await candidates()).not.toBeChecked();
-    expect(screen.queryByText(/0\.2\.0-rc\.1/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/9\.0\.0-rc\.1/)).not.toBeInTheDocument();
 
     await user.click(await candidates());
     expect(await candidates()).toBeChecked();
     expect(
-      await screen.findByText("Gerfaut 0.2.0-rc.1 is available. Release candidate, for testing."),
+      await screen.findByText("Gerfaut 9.0.0-rc.1 is available. Release candidate, for testing."),
     ).toBeInTheDocument();
     expect(core.candidates).toBe(true);
     expect(core.checks).toBe(0);
