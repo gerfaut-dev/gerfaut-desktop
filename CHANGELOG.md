@@ -108,6 +108,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Copying a private value no longer falls back to the ordinary clipboard once the app has locked.
 - A start that fails prints the kind of error to the terminal, never a path or a message from the vault.
 - When a server answers without TLS, or without HTTPS, the test under Save backend first says that, if encryption worked there before, something may be answering in the server's place: keep it on and try another network. Turning it off comes last. For a .onion address, which Tor already encrypts, the advice is unchanged.
+- On Linux, the library Gerfaut uses to reach the credential store and to show notifications is zbus 5.19.2, with its security fixes.
 
 ## [0.1.1] - 2026-12-06
 
