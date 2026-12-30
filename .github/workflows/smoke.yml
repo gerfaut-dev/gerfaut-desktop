@@ -4,7 +4,7 @@
 # the system makes of it, and starts it. It compiles nothing.
 #
 # Called by release.yml with the build of the target, the files a
-# release ships.
+# release ships, and by apple-silicon.yml with the macOS one.
 
 name: Smoke test
 
@@ -19,6 +19,10 @@ on:
         description: The artifact that holds the file and its SHA256SUMS
         type: string
         required: true
+      macos-runner:
+        description: The Mac that tests the macOS application
+        type: string
+        default: macos-15-intel
 
 permissions:
   contents: read
@@ -258,16 +262,12 @@ jobs:
           if ($still) { throw "left behind: $($still -join ', ')" }
           'nothing left behind'
 
-  # On a Mac of each kind: unpacked as Finder does, its signature
-  # checked, started, and assessed the way Gatekeeper assesses a
-  # downloaded copy.
+  # Unpacked as Finder does, its signature checked, started, and
+  # assessed the way Gatekeeper assesses a downloaded copy. On an Intel
+  # Mac unless the caller asks for another.
   macos:
     if: inputs.target == 'macos'
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-15-intel]
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ inputs.macos-runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

@@ -40,8 +40,10 @@ permissions:
 
 jobs:
   make:
-    # The image that ships Xcode 26.1.1, the version the hash is for.
-    runs-on: macos-15
+    # An image that ships Xcode 26.1.1, the version the hash is for. Its
+    # Apple silicon twin ships the same one, but GitHub often has no such
+    # runner to give. The hashes below hold on either.
+    runs-on: macos-15-intel
     timeout-minutes: 20
     outputs:
       key: ${{ steps.seal.outputs.key }}

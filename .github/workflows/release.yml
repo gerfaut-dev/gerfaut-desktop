@@ -17,10 +17,15 @@
 # (smoke.yml). Nothing is drafted unless all of it passed: what ships
 # was built from this commit and seen running.
 #
+# The macOS application is started on an Intel Mac here. Its Apple
+# silicon half has a run of its own, started by hand once this one has
+# passed (apple-silicon.yml): GitHub often has no such runner to give,
+# and a job that never gets one fails the whole run.
+#
 # A manual run (Actions, Release, Run workflow) is the dress rehearsal:
 # the same jobs, and the files of the release as a workflow artifact,
 # gerfaut-desktop-release. It touches no tag and no release. It runs only
-# when started, before a release: three systems and five runners each
+# when started, before a release: three systems and four runners each
 # time, too heavy to repeat on a schedule.
 #
 # The split of privileges holds throughout. Every build, check and test
