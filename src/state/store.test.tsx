@@ -72,7 +72,6 @@ describe("the shared preferences", () => {
       masked: true,
       fiat: true,
       fiat_currency: "usd",
-      price_source: "coingecko",
     },
   };
 
@@ -100,7 +99,6 @@ describe("the shared preferences", () => {
     expect(state.masked).toBe(true);
     expect(state.fiatEnabled).toBe(true);
     expect(state.fiatCurrency).toBe("usd");
-    expect(state.fiatSource).toBe("coingecko");
     expect(state.theme).toBe("dark");
     expect(state.sidebarCollapsed).toBe(true);
   });
@@ -121,29 +119,22 @@ describe("the shared preferences", () => {
     expect(unusedOnly("1")).toBe(true);
   });
 
-  it("shows the pair the price is asked by as the core stored it", async () => {
-    // A currency only CoinGecko quotes, picked over mempool.space: the
-    // core keeps the currency and moves the source.
-    useUi.setState({ fiatSource: "mempool_space" });
-    const changes = mockCore((change) => ({
-      ...PREFERENCES,
-      ...change,
-      price_source: "coingecko",
-    }));
+  /** The core asks the price in the currency it stored: shown before,
+      a new one would be priced in the one it replaces. */
+  it("shows a currency once the core stored it", async () => {
+    const changes = mockCore((change) => ({ ...PREFERENCES, ...change }));
     useUi.getState().setFiatCurrency("inr");
-    // Not before the vault answered.
     expect(useUi.getState().fiatCurrency).toBe("eur");
     await waitFor(() => expect(useUi.getState().fiatCurrency).toBe("inr"));
-    expect(useUi.getState().fiatSource).toBe("coingecko");
     expect(changes).toEqual([{ fiat_currency: "inr" }]);
   });
 
-  it("leaves the pair as it was when the vault refuses", async () => {
+  it("leaves the currency as it was when the vault refuses", async () => {
     const changes = mockCore(() => Promise.reject({ kind: "vault", message: "disk full" }));
-    useUi.getState().setFiatSource("coingecko");
-    await waitFor(() => expect(changes).toEqual([{ price_source: "coingecko" }]));
+    useUi.getState().setFiatCurrency("inr");
+    await waitFor(() => expect(changes).toEqual([{ fiat_currency: "inr" }]));
     await Promise.resolve();
-    expect(useUi.getState().fiatSource).toBe("mempool_space");
+    expect(useUi.getState().fiatCurrency).toBe("eur");
   });
 
   it("hides the amounts at once, and keeps them hidden when the vault refuses", async () => {
@@ -168,12 +159,12 @@ describe("the shared preferences", () => {
         new Promise((resolve) => pending.push(() => resolve({ ...PREFERENCES, ...change }))),
     );
     useUi.getState().setUnit("sats");
-    useUi.getState().setFiatSource("coingecko");
+    useUi.getState().setFiatCurrency("usd");
     await waitFor(() => expect(changes).toEqual([{ unit: "sats" }]));
     pending.shift()!();
     await waitFor(() => expect(changes).toHaveLength(2));
-    expect(changes[1]).toEqual({ price_source: "coingecko" });
+    expect(changes[1]).toEqual({ fiat_currency: "usd" });
     pending.shift()!();
-    await waitFor(() => expect(useUi.getState().fiatSource).toBe("coingecko"));
+    await waitFor(() => expect(useUi.getState().fiatCurrency).toBe("usd"));
   });
 });

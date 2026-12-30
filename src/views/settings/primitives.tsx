@@ -68,7 +68,8 @@ export function SettingRow({
   hint?: string;
   /** The id of the hint, for a control that is described by it. */
   hintId?: string;
-  children: ReactNode;
+  /** The control; a row that only says something has none. */
+  children?: ReactNode;
 }) {
   return (
     <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -85,7 +86,7 @@ export function SettingRow({
       </div>
       {/* On a line of its own in a narrow window, the control keeps the
           right edge the others hold. */}
-      <div className="ml-auto shrink-0">{children}</div>
+      {children && <div className="ml-auto shrink-0">{children}</div>}
     </div>
   );
 }

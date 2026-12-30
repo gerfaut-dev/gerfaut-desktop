@@ -141,12 +141,11 @@ export const SINGLE_KEY_POLICY: PolicySnapshot = {
 
 export const PRICE_HISTORY = {
   points: [
-    { t: 1_754_000_000, rate: 90_000 },
+    { t: 1_752_500_000, rate: 90_000 },
     { t: 1_754_500_000, rate: 95_000 },
     { t: 1_755_000_000, rate: 100_000 },
   ],
   currency: "eur",
-  source: "coingecko",
   range: "month",
   at: 1_755_000_000,
 };
@@ -217,9 +216,6 @@ export function walletIpc(
   // with every change applied.
   const vault = (overrides.get_settings?.({}) ?? SETTINGS) as Settings;
   const held = preferencesHeld(vault.preferences);
-  // The source the price comes from, as the core answers it: the
-  // preferences' own.
-  let source = vault.preferences.price_source;
   mockIPC((cmd, args) => {
     const payload = (args ?? {}) as Record<string, unknown>;
     if (overrides[cmd]) return overrides[cmd](payload);
@@ -269,17 +265,19 @@ export function walletIpc(
         return { reports: [], failures: [] };
       case "set_app_pref":
         return undefined;
-      case "set_preferences": {
-        const stored = held(payload.change as PreferencesChange);
-        source = stored.price_source;
-        return stored;
-      }
+      case "set_preferences":
+        return held(payload.change as PreferencesChange);
       case "price_table":
         return PRICE_TABLE;
       case "fetch_price":
-        return fresh({ rate: 100_000, currency: "eur", source, at: 1_755_000_000 });
+        return fresh({
+          rate: 100_000,
+          currency: "eur",
+          source: "mempool_emzy",
+          at: 1_755_000_000,
+        });
       case "fetch_price_history":
-        return { ...PRICE_HISTORY, source };
+        return PRICE_HISTORY;
       // The live watch is off unless a test turns it on.
       case "live_status":
         return { enabled: false, status: LIVE_OFF };
@@ -337,7 +335,6 @@ export function resetApp() {
     unit: "btc",
     fiatEnabled: false,
     fiatCurrency: "eur",
-    fiatSource: "coingecko",
     priceRange: "month",
     explorerAck: false,
     toast: null,

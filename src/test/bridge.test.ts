@@ -501,28 +501,24 @@ const timelockAlert = object<ipc.TimelockAlert>("TimelockAlert")({
 
 // --- prices and preferences ------------------------------------------------
 
-const priceSource: Schema<ipc.PriceSource> = literal("PriceSource", "mempool_space", "coingecko");
+const priceSource: Schema<ipc.PriceSource> = literal("PriceSource", "mempool_space", "mempool_emzy");
 /** A plain string here: the list of currencies is the core's alone. */
 const fiatCurrency: Schema<ipc.FiatCurrency> = str;
-const currencyReach: Schema<ipc.CurrencyReach> = literal("CurrencyReach", "every", "coingecko_only");
 const currencyEntry = object<ipc.CurrencyEntry>("CurrencyEntry")({
   currency: fiatCurrency,
   code: str,
   name: str,
-  reach: currencyReach,
-  sources: array(priceSource),
+  converted: bool,
 });
 const priceRange: Schema<ipc.PriceRange> = literal("PriceRange", "day", "week", "month", "year", "max");
-const credit = object<ipc.Credit>("Credit")({ text: str, url: str });
 const sourceEntry = object<ipc.SourceEntry>("SourceEntry")({
   source: priceSource,
   label: str,
-  ranges: array(priceRange),
-  credit: nullable(credit),
 });
 const priceTable = object<ipc.PriceTable>("PriceTable")({
   currencies: array(currencyEntry),
   sources: array(sourceEntry),
+  rates_label: str,
   refresh_secs: num,
   keep_secs: num,
 });
@@ -532,7 +528,6 @@ const preferences = object<ipc.Preferences>("Preferences")({
   masked: bool,
   fiat: bool,
   fiat_currency: fiatCurrency,
-  price_source: priceSource,
   notify_new_tx: bool,
   notify_timelocks: bool,
   explorer_ack: bool,
@@ -542,7 +537,6 @@ const preferencesChange = object<ipc.PreferencesChange>("PreferencesChange")({
   masked: optional(bool),
   fiat: optional(bool),
   fiat_currency: optional(fiatCurrency),
-  price_source: optional(priceSource),
   notify_new_tx: optional(bool),
   notify_timelocks: optional(bool),
   explorer_ack: optional(bool),
@@ -560,11 +554,14 @@ const troubleKind: Schema<ipc.TroubleKind> = literal(
   "refused",
   "tor",
 );
+const lacking: Schema<ipc.Lacking> = literal("Lacking", "price", "exchange_rate");
 const priceTrouble = object<ipc.PriceTrouble>("PriceTrouble")({
   kind: troubleKind,
+  lacks: lacking,
   since: num,
   next_try: num,
   lasting: bool,
+  retry: bool,
 });
 const priceReading = tagged<ipc.PriceReading>("PriceReading")("state", {
   fresh: { quote: priceQuote },
@@ -575,7 +572,6 @@ const pricePoint = object<ipc.PricePoint>("PricePoint")({ t: num, rate: num });
 const priceHistory = object<ipc.PriceHistory>("PriceHistory")({
   points: array(pricePoint),
   currency: fiatCurrency,
-  source: priceSource,
   range: priceRange,
   at: num,
 });
@@ -928,9 +924,7 @@ const CONTRACT: Record<string, AnySchema | Away> = {
   Context: { away: LIVE_STAYS_IN_RUST },
   CoreError: commandError,
   Coverage: coverage,
-  Credit: credit,
   CurrencyEntry: currencyEntry,
-  CurrencyReach: currencyReach,
   DerivationChoice: derivationChoice,
   Diagnostic: diagnostic,
   DiagnosticContext: diagnosticContext,
@@ -1016,6 +1010,7 @@ const CONTRACT: Record<string, AnySchema | Away> = {
   TorVia: torVia,
   TotalBalance: totalBalance,
   TroubleKind: troubleKind,
+  Lacking: lacking,
   TxDetail: txDetail,
   TxExtras: txExtras,
   TxInputPreview: txInputPreview,

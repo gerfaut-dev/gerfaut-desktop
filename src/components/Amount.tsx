@@ -11,7 +11,6 @@ import {
 } from "../lib/format";
 import { priceReading, quoteOf, useFiatRate, useSettings } from "../state/queries";
 import { useUi } from "../state/store";
-import { useCreditFor } from "./PriceCredit";
 
 /** An amount as plain text, for a heading or a fact where a component
     would not fit: the chosen unit, masked when the display is, `n/a`
@@ -35,24 +34,18 @@ export function MaskedWords({ text }: { text: string }) {
 }
 
 /** Fiat value of an amount, when the display is enabled and the core
-    has a quote, fresh or kept from a source that fails since, in the
-    chosen currency.
+    has a quote, fresh or kept while no source answers, in the chosen
+    currency.
     Degrades to nothing, never to an error. Every fiat value
     on screen comes from here, so the network is read here once: the
     pages show the wallets of the active network and no other, which
     makes it the network of every amount they hold. Not known yet, it
-    shows nothing rather than a price a test coin does not have.
-
-    A value it gives is on screen, priced by its source: it marks the
-    source for the credit of the screen (`CreditSlot`). Off mainnet the
-    value is zero, which no source priced, and it marks nothing. */
+    shows nothing rather than a price a test coin does not have. */
 export function useFiatValue(sats: number): string | null {
   const { fiatEnabled, fiatCurrency, masked } = useUi();
   const quote = quoteOf(priceReading(useFiatRate()), fiatCurrency);
   const network = useSettings().data?.active_network;
-  const shown = fiatEnabled && !masked && quote !== null && network !== undefined;
-  useCreditFor(shown && network === "mainnet" ? quote.source : null);
-  if (!shown) return null;
+  if (!fiatEnabled || masked || quote === null || network === undefined) return null;
   return formatFiat(sats, quote.rate, fiatCurrency, network);
 }
 

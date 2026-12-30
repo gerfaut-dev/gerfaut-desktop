@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "./components/Button";
-import { CreditLayer, CreditSlot } from "./components/PriceCredit";
 import { EmptyState } from "./components/EmptyState";
 import { Toast } from "./components/Toast";
 import { ShellNotices } from "./components/ShellNotices";
@@ -145,8 +144,8 @@ export default function App() {
   // and cuts the settings entry down to the theme rather than dropping
   // it, which would lose the ramp the lock screen is painted in. The
   // price table and the watch's limits stay: constants of the build,
-  // asked once, that the currency and source menus, the ranges of the
-  // price card and the words under "This is my node" are drawn from.
+  // asked once, that the currency menu, the line on who gives the price
+  // and the words under "This is my node" are drawn from.
   useEffect(() => {
     if (locked) {
       wasLocked.current = true;
@@ -287,10 +286,8 @@ export default function App() {
 
   return (
     // The shell: everything floats on the invariant dark base — the
-    // sidebar sits straight on it, the canvas is a rounded sheet. The
-    // page is a credit layer: its slot sits under the canvas, and each
-    // modal over it is a layer of its own.
-    <CreditLayer>
+    // sidebar sits straight on it, the canvas is a rounded sheet.
+    <>
       {lockCover.leaving && (
         <div
           aria-hidden
@@ -360,9 +357,6 @@ export default function App() {
                 ) : null}
               </div>
             </div>
-            {/* Outside the scroll, always in view: the credit the price
-                sources on this page ask for, once, or nothing. */}
-            <CreditSlot className="mx-auto w-full max-w-[1280px] px-7 pb-2 pt-1.5 text-right" />
           </div>
         </main>
 
@@ -380,6 +374,6 @@ export default function App() {
         <WelcomeTour open={tour === "open"} onClose={closeTour} beta={BETA} />
         <Toast />
       </div>
-    </CreditLayer>
+    </>
   );
 }

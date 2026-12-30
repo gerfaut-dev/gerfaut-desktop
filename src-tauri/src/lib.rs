@@ -978,13 +978,13 @@ fn price_table() -> gerfaut_core::price::PriceTable {
     gerfaut_core::price::price_table()
 }
 
-/// The current BTC price, in the currency and from the source of the
-/// preferences, as the screens should show it. By the route the syncs
-/// take: through Tor when a backend is an onion address, and not at all
-/// when Tor is required and cannot be had. A source that fails, or Tor
-/// missing, is in the reading, not an error: the core keeps the last
-/// quote a while and spaces its asks, so the window keeps asking at its
-/// own pace.
+/// The current BTC price, in the currency of the preferences, from the
+/// first source that gives it, as the screens should show it. By the
+/// route the syncs take: through Tor when a backend is an onion address,
+/// and not at all when Tor is required and cannot be had. A source that
+/// fails, or Tor missing, is in the reading, not an error: the core
+/// keeps the last quote a while and spaces its asks, so the window keeps
+/// asking at its own pace.
 #[tauri::command]
 async fn fetch_price(
     state: tauri::State<'_, AppState>,

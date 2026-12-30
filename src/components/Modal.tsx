@@ -3,7 +3,6 @@ import { useLayoutEffect, useReducer, useRef } from "react";
 import type { ReactNode } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "./Button";
-import { CreditLayer, CreditSlot } from "./PriceCredit";
 
 /** Floating surface: the only place the overlay shadow exists.
     Focus is trapped, Esc closes the topmost modal, focus returns to
@@ -111,12 +110,7 @@ export function Modal({
             </IconButton>
           </DialogClose>
         </header>
-        {/* A layer of its own: a price shown here is credited here,
-            and the page's credit waits under the dim. */}
-        <CreditLayer>
-          <div className="max-h-[76vh] overflow-y-auto px-6 py-5">{shown.children}</div>
-          <CreditSlot className="border-t border-border px-6 py-2 text-right" />
-        </CreditLayer>
+        <div className="max-h-[76vh] overflow-y-auto px-6 py-5">{shown.children}</div>
       </DialogContent>
     </Dialog>
   );

@@ -142,7 +142,7 @@ function mount(
       return undefined;
     }
     if (cmd === "transaction_status") return standing;
-    if (cmd === "fetch_price") return fresh({ rate: RATE, currency: "eur", at: 0, source: "coingecko" });
+    if (cmd === "fetch_price") return fresh({ rate: RATE, currency: "eur", at: 0, source: "mempool_space" });
     return undefined;
   });
   renderWithQuery(
@@ -861,7 +861,7 @@ describe("BroadcastView", () => {
     // would be the same list drawn by two rules.
     // A balance beside the page shows euros: the rate is in, and a fiat
     // line put back here would show some too.
-    useUi.setState({ fiatEnabled: true, fiatCurrency: "eur", fiatSource: "coingecko" });
+    useUi.setState({ fiatEnabled: true, fiatCurrency: "eur" });
     const user = mount(PREVIEW, status(), <Balance sats={150_000} />);
     await preview(user);
     await screen.findByText(formatFiat(150_000, RATE, "eur", "signet"));

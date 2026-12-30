@@ -8,7 +8,6 @@ import type {
   Preferences,
   PreferencesChange,
   PriceRange,
-  PriceSource,
   Settings,
 } from "../lib/ipc";
 import { ipc } from "../lib/ipc";
@@ -54,11 +53,9 @@ interface UiState {
   theme: ThemePref;
   /** Display unit for every amount. */
   unit: Unit;
-  /** Fiat display, its currency and its source. The pair is always one
-      a source quotes, as the vault stored it. */
+  /** Fiat display, and its currency as the vault stored it. */
   fiatEnabled: boolean;
   fiatCurrency: FiatCurrency;
-  fiatSource: PriceSource;
   /** Range of the overview price widget, shared by every wallet. */
   priceRange: PriceRange;
   /** Receive lists only the addresses never seen on chain, in every
@@ -106,7 +103,6 @@ interface UiState {
   setUnit: (unit: Unit) => void;
   setFiatEnabled: (enabled: boolean) => void;
   setFiatCurrency: (currency: FiatCurrency) => void;
-  setFiatSource: (source: PriceSource) => void;
   setPriceRange: (range: PriceRange) => void;
   setReceiveUnusedOnly: (on: boolean) => void;
   setExplorerAck: (acknowledged: boolean) => void;
@@ -141,7 +137,6 @@ const UNTIL_THE_VAULT_ANSWERS: Preferences = {
   masked: false,
   fiat: false,
   fiat_currency: "eur",
-  price_source: "mempool_space",
   notify_new_tx: false,
   notify_timelocks: false,
   explorer_ack: false,
@@ -154,18 +149,9 @@ function fromPreferences(preferences: Preferences) {
     masked: preferences.masked,
     fiatEnabled: preferences.fiat,
     fiatCurrency: preferences.fiat_currency,
-    fiatSource: preferences.price_source,
     notifyNewTx: preferences.notify_new_tx,
     notifyTimelocks: preferences.notify_timelocks,
     explorerAck: preferences.explorer_ack,
-  };
-}
-
-/** The two the price is asked by, as the vault stored them. */
-function pairOf(preferences: Preferences) {
-  return {
-    fiatCurrency: preferences.fiat_currency,
-    fiatSource: preferences.price_source,
   };
 }
 
@@ -185,16 +171,14 @@ function writePreferences(change: PreferencesChange): Promise<Preferences> {
   return next;
 }
 
-/** Changes what the price is asked by, the currency or the source. The
-    screen takes the pair from the vault's answer and not before. The
-    core asks the price by what it stored, and stores a currency with a
-    source that quotes it: shown before, a currency would sit for a
-    moment beside a source the core has already moved, and the price be
-    asked by a pair the core never had. A refusal leaves the screen as
-    it was, which is what the vault still holds. */
-function setPair(change: PreferencesChange, set: (state: Partial<UiState>) => void) {
-  void writePreferences(change).then(
-    (stored) => set(pairOf(stored)),
+/** Changes the currency of the price. The screen takes it from the
+    vault's answer and not before: the core asks the price in the one it
+    stored, so shown before, a currency would be priced in the one it
+    replaces. A refusal leaves the screen as it was, which is what the
+    vault still holds. */
+function saveCurrency(currency: FiatCurrency, set: (state: Partial<UiState>) => void) {
+  void writePreferences({ fiat_currency: currency }).then(
+    (stored) => set({ fiatCurrency: stored.fiat_currency }),
     () => {},
   );
 }
@@ -214,8 +198,8 @@ function persist(key: string, value: string) {
     under "Hide amounts", which the notifications follow whether it was
     written or not. The mask itself goes through `saveMask` and the two
     alerts the Rust side acts on through `setNotifyNewTx` and
-    `setNotifyTimelocks`, which say a refusal; the two the price is asked
-    by go through `setPair`. */
+    `setNotifyTimelocks`, which say a refusal; the currency goes through
+    `saveCurrency`. */
 function persistShared(change: PreferencesChange) {
   void writePreferences(change).catch(() => {});
 }
@@ -302,8 +286,7 @@ export const useUi = create<UiState>((set, get) => ({
     set({ fiatEnabled });
     persistShared({ fiat: fiatEnabled });
   },
-  setFiatCurrency: (fiatCurrency) => setPair({ fiat_currency: fiatCurrency }, set),
-  setFiatSource: (fiatSource) => setPair({ price_source: fiatSource }, set),
+  setFiatCurrency: (fiatCurrency) => saveCurrency(fiatCurrency, set),
   setPriceRange: (priceRange) => {
     set({ priceRange });
     persist("home.price_range", priceRange);

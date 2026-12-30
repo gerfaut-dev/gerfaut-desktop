@@ -15,7 +15,7 @@ function mount() {
     if (cmd === "get_settings") return { active_network: "mainnet", app_prefs: {} };
     if (cmd === "price_table") return PRICE_TABLE;
     if (cmd === "fetch_price") {
-      return fresh({ rate: RATE, currency: "eur", source: "coingecko", at: 1_755_000_000 });
+      return fresh({ rate: RATE, currency: "eur", source: "mempool_space", at: 1_755_000_000 });
     }
     return undefined;
   });
@@ -26,7 +26,7 @@ const fiatText = formatFiat(SATS, RATE, "eur", "mainnet");
 
 describe("Balance", () => {
   beforeEach(() => {
-    useUi.setState({ fiatEnabled: true, fiatCurrency: "eur", fiatSource: "coingecko", masked: false });
+    useUi.setState({ fiatEnabled: true, fiatCurrency: "eur", masked: false });
   });
   afterEach(cleanup);
 

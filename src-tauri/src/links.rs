@@ -2,10 +2,10 @@
 //!
 //! The window names the page and this side opens it, or refuses: it
 //! opens the explorer page of a transaction, the download page, the
-//! page of the release candidate, the issues page, the privacy policy
-//! and the page a price source's credit links to, and no other address,
-//! whatever a page gone wrong asks for. The address
-//! reaches the opener as one argument, never through a shell.
+//! page of the release candidate, the issues page and the privacy
+//! policy, and no other address, whatever a page gone wrong asks for.
+//! The address reaches the opener as one argument, never through a
+//! shell.
 //!
 //! In an AppImage, the opener is `xdg-open`, started outside the
 //! AppImage's environment. Its launcher puts the bundled libraries
@@ -42,7 +42,7 @@ const EXPLORER_TX: [&str; 3] = [
 ];
 
 /// Whether `url` is one of the pages Gerfaut links to, written exactly
-/// as the app writes it. A credit's page is the one the core gives.
+/// as the app writes it.
 pub(crate) fn allowed(url: &str) -> bool {
     url == RELEASES
         || url == CANDIDATE
@@ -51,11 +51,6 @@ pub(crate) fn allowed(url: &str) -> bool {
         || EXPLORER_TX
             .iter()
             .any(|page| url.strip_prefix(page).is_some_and(is_txid))
-        || gerfaut_core::price::price_table()
-            .sources
-            .iter()
-            .filter_map(|entry| entry.credit.as_ref())
-            .any(|credit| credit.url == url)
 }
 
 /// A txid as the core writes it: 64 lowercase hex digits.
@@ -227,12 +222,6 @@ mod tests {
     /// window's own constants.
     #[test]
     fn opens_every_page_the_app_links_to() {
-        let credits: Vec<String> = gerfaut_core::price::price_table()
-            .sources
-            .into_iter()
-            .filter_map(|entry| entry.credit.map(|credit| credit.url))
-            .collect();
-        assert!(!credits.is_empty());
         for url in [
             format!("https://mempool.space/tx/{TXID}"),
             format!("https://mempool.space/signet/tx/{TXID}"),
@@ -241,10 +230,7 @@ mod tests {
             CANDIDATE.to_owned(),
             ISSUES.to_owned(),
             PRIVACY.to_owned(),
-        ]
-        .into_iter()
-        .chain(credits)
-        {
+        ] {
             assert!(allowed(&url), "{url}");
         }
     }
@@ -309,9 +295,7 @@ mod tests {
             "https://gerfaut-wallet.com/privacy?evil",
             "http://gerfaut-wallet.com/privacy",
             "https://gerfaut-wallet.com.evil.example/privacy",
-            "https://www.coingecko.com/en/coins/evil",
-            "https://www.coingecko.com.evil.example",
-            "http://www.coingecko.com",
+            "https://www.coingecko.com",
             "file:///etc/passwd",
             "file:///C:/Windows/System32/calc.exe",
             "mailto:someone@example.com",

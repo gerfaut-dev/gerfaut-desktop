@@ -13,7 +13,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Balance, ListAmount } from "../components/Amount";
-import { useCreditFor } from "../components/PriceCredit";
 import { BalanceChart } from "../components/BalanceChart";
 import { CoverageBadge } from "../components/CoverageBadge";
 import { SyncGlyph } from "../components/SyncIndicator";
@@ -33,14 +32,22 @@ import {
   UNKNOWN,
 } from "../lib/format";
 import { plainMessage } from "../lib/ipc";
-import type { PriceRange, SyncStamp, TxSummary, WalletMeta, WalletSnapshot } from "../lib/ipc";
+import type {
+  PriceRange,
+  PriceReading,
+  SyncStamp,
+  TxSummary,
+  WalletMeta,
+  WalletSnapshot,
+} from "../lib/ipc";
 import { policyDigest } from "../lib/policy";
 import { balanceSeries } from "../lib/series";
 import {
-  shownSeries,
-  torDown,
+  changeOver,
+  priceReading,
+  quoteOf,
+  useFiatRate,
   usePriceHistory,
-  usePriceTable,
   useRenameWallet,
   useSnapshot,
   useUtxos,
@@ -515,39 +522,37 @@ function LinkRow({
   );
 }
 
+/** The ranges of the price card. No "max": a lifetime of price says
+    nothing at a glance. */
+const CARD_RANGES: PriceRange[] = ["day", "week", "month", "year"];
+
+/** Why the card has no price, from the core's last reading. */
+function missingPrice(reading: PriceReading | null): string {
+  const trouble = reading?.state === "missing" ? reading.trouble : null;
+  if (trouble?.kind === "tor") return "Tor is not available, so no price was asked.";
+  return trouble?.lacks === "exchange_rate"
+    ? "The exchange rate source did not answer."
+    : "The price sources did not answer.";
+}
+
 function PriceCard() {
-  const { fiatEnabled, fiatSource, fiatCurrency, priceRange, setPriceRange } = useUi();
-  // The ranges the source serves, as the core's table lists them. The
-  // compact widget offers no "max": a lifetime of price says nothing at
-  // a glance.
-  const table = usePriceTable().data;
-  const served = table?.sources.find((entry) => entry.source === fiatSource)?.ranges ?? [];
-  const ranges: PriceRange[] = served.filter((range) => range !== "max");
-  const range = ranges.includes(priceRange) ? priceRange : (ranges[0] ?? "month");
-  // Fiat off means silent: the card used to ask CoinGecko for a year of
-  // price at every launch whatever the setting said, which tells a
-  // third party this machine opened a bitcoin wallet just now.
-  // Asked once the ranges are known, so the range asked for is one the
-  // source serves, and the series is asked once.
-  const history = usePriceHistory(range, fiatEnabled && table !== undefined);
+  const { fiatEnabled, fiatCurrency, priceRange, setPriceRange } = useUi();
+  const range = CARD_RANGES.includes(priceRange) ? priceRange : "month";
+  // Fiat off means silent: the card used to ask for a year of price at
+  // every launch whatever the setting said, which tells a third party
+  // this machine opened a bitcoin wallet just now.
+  const history = usePriceHistory(range, fiatEnabled);
+  const rate = useFiatRate();
   const now = useNow();
-  // A refresh that failed keeps the series before it on screen, dated,
-  // while it is younger than what the core keeps a quote; older, its
-  // last point would read as today's price.
-  const shown = shownSeries(
-    history,
-    { currency: fiatCurrency, source: fiatSource },
-    table?.keep_secs,
-    now,
-  );
-  const answer = shown?.series;
-  const points = answer?.points ?? [];
-  const first = points[0];
-  const last = points[points.length - 1];
-  const arrive = useSwap(last === undefined);
-  // The price on screen is the source's: the screen credits it.
-  useCreditFor(fiatEnabled && last ? answer?.source : null);
-  const change = first && last ? ((last.rate - first.rate) / first.rate) * 100 : null;
+  // The figure is the price the amounts use, or none when they have
+  // none. The series only says how far it has moved.
+  const reading = priceReading(rate);
+  const quote = quoteOf(reading, fiatCurrency);
+  const change = changeOver(history.data, quote);
+  // A reading in the currency chosen before is no trouble: the next one
+  // is on its way.
+  const awaited = rate.isPending || (reading !== null && reading.state !== "missing");
+  const arrive = useSwap(quote === null);
 
   if (!fiatEnabled) {
     // No range to pick over a price nobody fetched: an empty card says
@@ -571,7 +576,7 @@ function PriceCard() {
           value={range}
           onValueChange={(next) => setPriceRange(next as PriceRange)}
         >
-          {ranges.map((option) => (
+          {CARD_RANGES.map((option) => (
             <RadioGroupItem key={option} value={option} tone="quiet">
               {RANGE_LABEL[option]}
             </RadioGroupItem>
@@ -579,10 +584,10 @@ function PriceCard() {
         </RadioGroup>
       }
     >
-      {last ? (
+      {quote ? (
         <div className={`flex flex-1 flex-wrap content-end items-center gap-2.5 ${arrive}`}>
           <span className="tabular text-[22px] font-semibold leading-tight text-text">
-            {formatCurrency(last.rate, fiatCurrency, { maximumFractionDigits: 0 })}
+            {formatCurrency(quote.rate, fiatCurrency, { maximumFractionDigits: 0 })}
           </span>
           {change !== null && (
             <span
@@ -597,19 +602,15 @@ function PriceCard() {
               {Math.abs(change).toFixed(1)}%
             </span>
           )}
-          {shown?.kept && (
+          {reading?.state === "kept" && (
             <p className="tabular basis-full font-ui text-xs text-muted">
-              Updated {relativeTime(shown.series.at, now)}
+              Updated {relativeTime(quote.at, now)}
             </p>
           )}
         </div>
       ) : (
         <p className="font-ui text-sm text-muted">
-          {!history.isError && !answer
-            ? "Loading…"
-            : torDown(history.error)
-              ? "Tor is not available, so no price was asked."
-              : "The price source did not answer."}
+          {awaited ? "Loading…" : missingPrice(reading)}
         </p>
       )}
     </Card>
