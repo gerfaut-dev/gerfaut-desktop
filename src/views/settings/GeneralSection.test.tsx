@@ -33,6 +33,12 @@ const lasting = (kind: PriceTrouble["kind"], nextTryIn = 600): PriceTrouble => (
   next_try: nowSecs() + nextTryIn,
 });
 
+/** The same, from hosts that all asked for their wait. */
+const held = (kind: PriceTrouble["kind"], nextTryIn: number): PriceTrouble => ({
+  ...lasting(kind, nextTryIn),
+  retry: false,
+});
+
 let reading: PriceReading;
 let retry: () => Promise<PriceReading>;
 let asked: string[];
@@ -135,9 +141,25 @@ describe("the price after a source failure", () => {
     expect(fiat()).toBe("no fiat");
   });
 
-  /** They named their wait: a button would only be refused. */
+  /** The rupee needs an exchange rate on top of the price: when that is
+      what is missing, the price sources are not the ones to blame. */
+  it("names the exchange rate source when the rate is what is missing", async () => {
+    reading = {
+      state: "missing",
+      trouble: { ...lasting("unreachable"), lacks: "exchange_rate" },
+    };
+    renderSettings();
+    expect(
+      await screen.findByText(
+        "The exchange rate source is not answering. Amounts show without fiat until it answers.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  /** They asked for their wait: a button would send nothing. */
   it("says when the core asks rate-limited sources again, with no button", async () => {
-    reading = kept(aged(3), lasting("rate_limited", 150));
+    reading = kept(aged(3), held("rate_limited", 150));
     const client = renderSettings();
     expect(
       await screen.findByText(
@@ -146,8 +168,18 @@ describe("the price after a source failure", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 
-    await next(client, kept(aged(3), lasting("rate_limited", 30)));
-    expect(screen.getByText(/Gerfaut asks again in a minute\.$/)).toBeInTheDocument();
+    // A server error may name its wait too.
+    await next(client, kept(aged(3), held("unreachable", 30)));
+    expect(screen.getByText(/^The price sources are not answering\..*Gerfaut asks again in a minute\.$/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
+  /** One of them limits, another can still be reached. */
+  it("offers to try again while one source can be asked", async () => {
+    reading = kept(aged(3), lasting("rate_limited"));
+    renderSettings();
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByText(/Gerfaut asks again/)).not.toBeInTheDocument();
   });
 
   it("tells a refusal from silence", async () => {

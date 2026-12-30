@@ -554,11 +554,14 @@ const troubleKind: Schema<ipc.TroubleKind> = literal(
   "refused",
   "tor",
 );
+const lacking: Schema<ipc.Lacking> = literal("Lacking", "price", "exchange_rate");
 const priceTrouble = object<ipc.PriceTrouble>("PriceTrouble")({
   kind: troubleKind,
+  lacks: lacking,
   since: num,
   next_try: num,
   lasting: bool,
+  retry: bool,
 });
 const priceReading = tagged<ipc.PriceReading>("PriceReading")("state", {
   fresh: { quote: priceQuote },
@@ -1007,6 +1010,7 @@ const CONTRACT: Record<string, AnySchema | Away> = {
   TorVia: torVia,
   TotalBalance: totalBalance,
   TroubleKind: troubleKind,
+  Lacking: lacking,
   TxDetail: txDetail,
   TxExtras: txExtras,
   TxInputPreview: txInputPreview,

@@ -1004,6 +1004,7 @@ export type PriceReading =
 /** Why no source gives a price, mirroring `PriceTrouble`. */
 export interface PriceTrouble {
   kind: TroubleKind;
+  lacks: Lacking;
   /** Unix seconds of the first round in a row without a price. */
   since: number;
   /** Unix seconds before which the core asks no one again. */
@@ -1011,7 +1012,14 @@ export interface PriceTrouble {
   /** Whether the screens say it: two rounds in a row without a price,
       or Tor missing. A single one is quiet. */
   lasting: boolean;
+  /** Whether "Try again" reaches anyone before `next_try`: not when
+      every host it needs asked for its wait. */
+  retry: boolean;
 }
+
+/** What a price on screen is short of, mirroring `Lacking`: the price
+    itself, or the exchange rate of a currency no source quotes. */
+export type Lacking = "price" | "exchange_rate";
 
 /** What went wrong with the last ask, mirroring `TroubleKind`. */
 export type TroubleKind = "rate_limited" | "unreachable" | "refused" | "tor";

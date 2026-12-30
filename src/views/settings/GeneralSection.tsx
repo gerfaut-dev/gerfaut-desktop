@@ -173,19 +173,14 @@ function PriceTroubleNote({
   nowMs: number;
 }) {
   const { retry, isPending } = useRetryPrice();
-  const until = trouble.kind === "tor" ? "until Tor is back." : "until one answers.";
+  const { what, until } = said(trouble);
   const sentences = [
-    {
-      rate_limited: "The price sources are limiting requests from this connection.",
-      unreachable: "The price sources are not answering.",
-      refused: "The price sources refused the request.",
-      tor: "Tor is not available, so no price was asked.",
-    }[trouble.kind],
+    what,
     kept ? `Amounts use the last price ${until}` : `Amounts show without fiat ${until}`,
   ];
-  if (trouble.kind === "rate_limited") {
-    // They named their wait: asking sooner would only be refused, so
-    // the note says when the core asks, and offers no button.
+  if (!trouble.retry) {
+    // They asked for the wait: a button would send nothing, so the note
+    // says when the core asks again.
     sentences.push(`Gerfaut asks again ${waitText(trouble.next_try, nowMs)}.`);
   }
   return (
@@ -194,7 +189,7 @@ function PriceTroubleNote({
     // out each time. Its button carries the state of a retry.
     <Notice tone="info">
       {sentences.join(" ")}
-      {trouble.kind !== "rate_limited" && (
+      {trouble.retry && (
         // Below the sentence, at the right, as the mobile's note puts
         // its actions: the sentence keeps the whole width.
         <div className="mt-2 flex justify-end">
@@ -212,6 +207,32 @@ function PriceTroubleNote({
       )}
     </Notice>
   );
+}
+
+/** What went wrong, and what ends it. Without an exchange rate the
+    price sources may well answer: the note does not blame them. */
+function said({ kind, lacks }: PriceTrouble): { what: string; until: string } {
+  if (kind === "tor") {
+    return { what: "Tor is not available, so no price was asked.", until: "until Tor is back." };
+  }
+  if (lacks === "exchange_rate") {
+    return {
+      what: {
+        rate_limited: "The exchange rate source is limiting requests from this connection.",
+        unreachable: "The exchange rate source is not answering.",
+        refused: "The exchange rate source refused the request.",
+      }[kind],
+      until: "until it answers.",
+    };
+  }
+  return {
+    what: {
+      rate_limited: "The price sources are limiting requests from this connection.",
+      unreachable: "The price sources are not answering.",
+      refused: "The price sources refused the request.",
+    }[kind],
+    until: "until one answers.",
+  };
 }
 
 /** "in N min" to `nextTry`, rounded up, or "in a minute" under one. */
