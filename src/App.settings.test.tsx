@@ -58,15 +58,12 @@ describe("display settings", () => {
       amounts keep their value, the card its series, dated. */
   it("keeps every price through a failed refresh, and says nothing of it", async () => {
     const wallet: WalletMeta = { ...WALLET, network: "mainnet" };
-    const quote = { rate: 100_000, currency: "eur", source: "mempool_space", at: 1_755_000_000 } as const;
+    // Both a few minutes old: young enough to keep.
+    const at = Math.floor(Date.now() / 1000) - 5 * 60;
+    const quote = { rate: 100_000, currency: "eur", source: "mempool_space", at } as const;
     let reading: PriceReading = fresh(quote);
     let down = false;
-    // A series the card got a few minutes ago: young enough to keep.
-    const series = {
-      ...PRICE_HISTORY,
-      source: "mempool_space",
-      at: Math.floor(Date.now() / 1000) - 5 * 60,
-    };
+    const series = { ...PRICE_HISTORY, at };
     walletIpc({
       get_settings: () => ({
         ...SETTINGS,
@@ -93,7 +90,7 @@ describe("display settings", () => {
       await client.refetchQueries({ queryKey: ["price-history"] });
     });
     // The window clock moves on every 30 s, so it may read up to one
-    // beat behind: the series is four or five minutes old.
+    // beat behind: the price is four or five minutes old.
     expect(await screen.findByText(/^Updated [45] min ago$/)).toBeInTheDocument();
     expect(screen.getAllByText("€150.00")).toHaveLength(2);
     expect(screen.getByText("+11.1%")).toBeInTheDocument();

@@ -36,8 +36,11 @@ import type { PriceRange, SyncStamp, TxSummary, WalletMeta, WalletSnapshot } fro
 import { policyDigest } from "../lib/policy";
 import { balanceSeries } from "../lib/series";
 import {
+  priceReading,
+  quoteOf,
   shownSeries,
   torDown,
+  useFiatRate,
   usePriceHistory,
   usePriceTable,
   useRenameWallet,
@@ -526,6 +529,7 @@ function PriceCard() {
   // every launch whatever the setting said, which tells a third party
   // this machine opened a bitcoin wallet just now.
   const history = usePriceHistory(range, fiatEnabled);
+  const rate = useFiatRate();
   const now = useNow();
   // A refresh that failed keeps the series before it on screen, dated,
   // while it is younger than what the core keeps a quote; older, its
@@ -535,8 +539,22 @@ function PriceCard() {
   const points = answer?.points ?? [];
   const first = points[0];
   const last = points[points.length - 1];
-  const arrive = useSwap(last === undefined);
-  const change = first && last ? ((last.rate - first.rate) / first.rate) * 100 : null;
+  // The figure is the price the amounts use. The series has a point an
+  // hour, so its end is older, and only stands in while there is no
+  // quote; a series that does not come takes no price off the card.
+  const reading = priceReading(rate);
+  const quote = quoteOf(reading, fiatCurrency);
+  const live = quote && (!last || quote.at >= last.t) ? quote : null;
+  const price = live?.rate ?? last?.rate ?? null;
+  const agedFrom = live
+    ? reading?.state === "kept"
+      ? live.at
+      : null
+    : shown?.kept
+      ? shown.series.at
+      : null;
+  const arrive = useSwap(price === null);
+  const change = first && price !== null ? ((price - first.rate) / first.rate) * 100 : null;
 
   if (!fiatEnabled) {
     // No range to pick over a price nobody fetched: an empty card says
@@ -568,10 +586,10 @@ function PriceCard() {
         </RadioGroup>
       }
     >
-      {last ? (
+      {price !== null ? (
         <div className={`flex flex-1 flex-wrap content-end items-center gap-2.5 ${arrive}`}>
           <span className="tabular text-[22px] font-semibold leading-tight text-text">
-            {formatCurrency(last.rate, fiatCurrency, { maximumFractionDigits: 0 })}
+            {formatCurrency(price, fiatCurrency, { maximumFractionDigits: 0 })}
           </span>
           {change !== null && (
             <span
@@ -586,15 +604,15 @@ function PriceCard() {
               {Math.abs(change).toFixed(1)}%
             </span>
           )}
-          {shown?.kept && (
+          {agedFrom !== null && (
             <p className="tabular basis-full font-ui text-xs text-muted">
-              Updated {relativeTime(shown.series.at, now)}
+              Updated {relativeTime(agedFrom, now)}
             </p>
           )}
         </div>
       ) : (
         <p className="font-ui text-sm text-muted">
-          {!history.isError && !answer
+          {rate.isPending || (!history.isError && !answer)
             ? "Loading…"
             : torDown(history.error)
               ? "Tor is not available, so no price was asked."

@@ -2,9 +2,16 @@ import { emit } from "@tauri-apps/api/event";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { BranchTone, PolicyKey, PolicySnapshot, WalletMeta, WalletSnapshot } from "./lib/ipc";
+import type {
+  BranchTone,
+  PolicyKey,
+  PolicySnapshot,
+  PriceQuote,
+  WalletMeta,
+  WalletSnapshot,
+} from "./lib/ipc";
 import { useUi } from "./state/store";
-import { LIVE_OFF } from "./test/fixtures";
+import { fresh, LASTING_TROUBLE, LIVE_OFF } from "./test/fixtures";
 import { line } from "./test/text";
 import { sentence } from "./lib/sentence";
 import {
@@ -24,6 +31,14 @@ import {
 vi.mock("./lib/links", () => ({
   openLink: vi.fn(),
 }));
+
+/** The price of bitcoin where the mocked series ends. */
+const QUOTE: PriceQuote = {
+  rate: 100_000,
+  currency: "eur",
+  source: "mempool_space",
+  at: PRICE_HISTORY.at,
+};
 
 const KEY_A: PolicyKey = {
   id: "k0",
@@ -403,11 +418,35 @@ describe("overview", () => {
     }
   });
 
+  /** The series has a point an hour: its end is not the price the
+      amounts beside it use. */
+  it("shows the price the amounts use, not the end of the series", async () => {
+    const newer = { ...QUOTE, rate: 99_000, at: PRICE_HISTORY.at + 1800 };
+    withFiat({ fetch_price: () => fresh(newer) });
+    renderApp();
+    expect(await screen.findByText(/^€99\s000$/)).toBeInTheDocument();
+    // 90k -> 99k.
+    expect(await screen.findByText("+10.0%")).toBeInTheDocument();
+  });
+
+  it("keeps the price when its history does not come", async () => {
+    withFiat({
+      fetch_price: () => fresh(QUOTE),
+      fetch_price_history: () =>
+        Promise.reject({ kind: "sync", message: "sync failed via price: http 503" }),
+    });
+    renderApp();
+    expect(await screen.findByText(/^€100\s000$/)).toBeInTheDocument();
+    expect(screen.queryByText("The price sources did not answer.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/%$/)).not.toBeInTheDocument();
+  });
+
   /** With an onion backend the core sends the price through Tor, and
       nothing at all while Tor cannot be had: the card says that, not
       that the source failed to answer. */
   it("says Tor is out of reach instead of blaming the price source", async () => {
     withFiat({
+      fetch_price: () => ({ state: "missing", trouble: { ...LASTING_TROUBLE, kind: "tor" } }),
       fetch_price_history: () =>
         Promise.reject({ kind: "tor", message: "tor: no Tor proxy answers at 127.0.0.1:9050" }),
     });
