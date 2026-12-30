@@ -141,7 +141,7 @@ export const SINGLE_KEY_POLICY: PolicySnapshot = {
 
 export const PRICE_HISTORY = {
   points: [
-    { t: 1_754_000_000, rate: 90_000 },
+    { t: 1_752_500_000, rate: 90_000 },
     { t: 1_754_500_000, rate: 95_000 },
     { t: 1_755_000_000, rate: 100_000 },
   ],

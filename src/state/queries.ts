@@ -23,7 +23,7 @@ import type {
   WalletIconId,
   WalletMeta,
 } from "../lib/ipc";
-import { errorMessage, failureMessage, ipc, isCommandError, isFalseProof, isKind } from "../lib/ipc";
+import { errorMessage, failureMessage, ipc, isCommandError, isFalseProof } from "../lib/ipc";
 import { syncTicket } from "../lib/syncState";
 import type { SyncOutcomes } from "../lib/syncState";
 import { useUi } from "./store";
@@ -421,12 +421,6 @@ export function useExportCsv() {
   });
 }
 
-/** Whether a price was not asked because Tor is required and cannot
-    be had: with a backend through Tor the core sends nothing in the clear. */
-export function torDown(error: unknown): boolean {
-  return isKind(error, "tor");
-}
-
 /** Asked whatever the webview thinks of the network. The request is a
     command to the core, which reaches the source or says why not, Tor
     included; by default TanStack holds a refresh back while the
@@ -514,22 +508,31 @@ export function useRetryPrice() {
   return { retry, isPending: mutation.isPending };
 }
 
-/** The series the price card may show. A refresh that fails keeps the
-    series before it in the cache: it stays on screen while it is in the
-    chosen currency and younger than what the core keeps a quote
-    (`keep_secs`), and says it is `kept`, so the card can date it.
-    Older, it would read as today's price. */
-export function shownSeries(
-  query: { isError: boolean; data: PriceHistory | undefined },
-  currency: FiatCurrency,
-  keepSecs: number | undefined,
-  nowMs: number,
-): { series: PriceHistory; kept: boolean } | null {
-  const series = query.data;
-  if (!series || series.currency !== currency) return null;
-  if (!query.isError) return { series, kept: false };
-  if (keepSecs === undefined || nowMs / 1000 - series.at >= keepSecs) return null;
-  return { series, kept: true };
+/** Seconds a range covers, as the core cuts a series. */
+const RANGE_SECS: Record<PriceRange, number> = {
+  day: 86_400,
+  week: 7 * 86_400,
+  month: 30 * 86_400,
+  year: 365 * 86_400,
+  max: Infinity,
+};
+
+/** How far `quote` is from the price at the start of the range `series`
+    covers, in percent. The range ends at the quote, not at the series:
+    that one is read now and then, and a day measured from its first
+    point would grow longer with the hours. None in another currency, or
+    when the series does not reach back to the start of the range, give
+    or take a twelfth of it. */
+export function changeOver(
+  series: PriceHistory | undefined,
+  quote: PriceQuote | null,
+): number | null {
+  if (!series || !quote || series.currency !== quote.currency) return null;
+  const covers = RANGE_SECS[series.range];
+  const from = quote.at - covers;
+  const first = series.points.find((point) => point.t >= from);
+  if (!first || first.t - from > covers / 12) return null;
+  return ((quote.rate - first.rate) / first.rate) * 100;
 }
 
 /** Price series for the overview chart, in the configured currency,
@@ -549,6 +552,9 @@ export function usePriceHistory(range: PriceRange, enabled: boolean) {
     enabled,
     networkMode: PRICE_NETWORK_MODE,
     staleTime: range === "day" ? 5 * 60_000 : 30 * 60_000,
+    // A window left open for days: the start of a day's range must stay
+    // within the series.
+    refetchInterval: 6 * 3600_000,
     // The core spaces asks to a source that fails, and refuses a
     // series outright while the source asked to wait.
     retry: false,

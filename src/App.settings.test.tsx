@@ -63,7 +63,12 @@ describe("display settings", () => {
     const quote = { rate: 100_000, currency: "eur", source: "mempool_space", at } as const;
     let reading: PriceReading = fresh(quote);
     let down = false;
-    const series = { ...PRICE_HISTORY, at };
+    const later = at - PRICE_HISTORY.at;
+    const series = {
+      ...PRICE_HISTORY,
+      points: PRICE_HISTORY.points.map((point) => ({ ...point, t: point.t + later })),
+      at,
+    };
     walletIpc({
       get_settings: () => ({
         ...SETTINGS,
@@ -107,7 +112,7 @@ describe("display settings", () => {
       would still carry the price of the moment the link went. The
       price is a command to the core, asked anyway; what the core reads
       of the source is what the screens say. Here it has no quote left
-      to keep, and the series before is older than it would keep one. */
+      to keep. */
   it("asks the core while the machine is offline, and shows what it reads", async () => {
     const wallet: WalletMeta = { ...WALLET, network: "mainnet" };
     let reading: PriceReading = fresh({

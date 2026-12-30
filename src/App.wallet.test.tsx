@@ -441,6 +441,22 @@ describe("overview", () => {
     expect(screen.queryByText(/%$/)).not.toBeInTheDocument();
   });
 
+  /** The end of a series is no price: it would stand there undated,
+      beside amounts that have none. */
+  it("shows no price when the amounts have none, and says what is missing", async () => {
+    withFiat({
+      fetch_price: () => ({
+        state: "missing",
+        trouble: { ...LASTING_TROUBLE, lacks: "exchange_rate" },
+      }),
+    });
+    renderApp();
+    expect(
+      await screen.findByText("The exchange rate source did not answer."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^€100\s000$/)).not.toBeInTheDocument();
+  });
+
   /** With an onion backend the core sends the price through Tor, and
       nothing at all while Tor cannot be had: the card says that, not
       that the source failed to answer. */

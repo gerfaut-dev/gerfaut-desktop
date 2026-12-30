@@ -964,7 +964,7 @@ export interface PriceTable {
   /** Seconds from one price to the next while the fiat value is on. */
   refresh_secs: number;
   /** How long the core keeps a quote standing in while no source gives
-      a price, in seconds: what an answer kept on screen may be aged. */
+      a price, in seconds. */
   keep_secs: number;
 }
 

@@ -8,10 +8,10 @@ import { coreCase } from "../test/core";
 import { providerFor } from "../test/render";
 import { useUi } from "./store";
 import {
+  changeOver,
   keys,
   priceReading,
   quoteOf,
-  shownSeries,
   useRemoveWallet,
   useSyncAll,
   useSyncWallet,
@@ -56,38 +56,49 @@ describe("the price a display may use", () => {
   });
 });
 
-/** The overview card keeps a series through a failed refresh, while
-    the core would still keep a quote that old. */
-describe("the price series the card may show", () => {
-  const KEEP = 21_600;
+/** The overview card says how far the price moved over the range picked,
+    whenever the series was read. */
+describe("the change over a price range", () => {
+  const HOUR = 3600;
+  const START = 1_750_000_000;
+  // A day read at its end, a point an hour: 100 to 124.
   const SERIES: PriceHistory = {
-    points: [{ t: 1_750_000_000, rate: 92_000 }],
+    points: Array.from({ length: 25 }, (_, hour) => ({ t: START + hour * HOUR, rate: 100 + hour })),
     currency: "eur",
-    range: "month",
-    at: 1_750_000_000,
+    range: "day",
+    at: START + 24 * HOUR,
   };
-  const at = (secondsLater: number) => (SERIES.at + secondsLater) * 1000;
-
-  it("is the series, not kept, while its refresh went through", () => {
-    expect(shownSeries({ isError: false, data: SERIES }, "eur", KEEP, at(60))).toEqual({
-      series: SERIES,
-      kept: false,
-    });
+  const quoted = (hour: number, rate: number): PriceQuote => ({
+    ...QUOTE,
+    currency: "eur",
+    rate,
+    at: START + hour * HOUR,
   });
 
-  it("is the series before a failed refresh, marked kept", () => {
-    expect(shownSeries({ isError: true, data: SERIES }, "eur", KEEP, at(KEEP - 1))).toEqual({
-      series: SERIES,
-      kept: true,
-    });
+  it("runs from the first point of the range to the quote", () => {
+    expect(changeOver(SERIES, quoted(24, 150))).toBeCloseTo(50);
   });
 
-  it("is none once the kept series is as old as the core keeps a quote", () => {
-    expect(shownSeries({ isError: true, data: SERIES }, "eur", KEEP, at(KEEP))).toBeNull();
+  /** A window left open: twelve hours on, a day is still a day. */
+  it("keeps to the range when the series is hours old", () => {
+    expect(changeOver(SERIES, quoted(36, 168))).toBeCloseTo(50);
   });
 
-  it("is none in another currency than the one chosen", () => {
-    expect(shownSeries({ isError: false, data: SERIES }, "usd", KEEP, at(60))).toBeNull();
+  it("is none once the series ends before the range starts", () => {
+    expect(changeOver(SERIES, quoted(49, 150))).toBeNull();
+  });
+
+  /** A price kept from five hours before the series was read: what the
+      series holds of its day is nineteen hours long. */
+  it("is none when the series starts well into the range", () => {
+    expect(changeOver(SERIES, quoted(19, 150))).toBeNull();
+    expect(changeOver(SERIES, quoted(23, 150))).toBeCloseTo(50);
+  });
+
+  it("is none without a quote, a series, or a common currency", () => {
+    expect(changeOver(SERIES, null)).toBeNull();
+    expect(changeOver(undefined, quoted(24, 150))).toBeNull();
+    expect(changeOver(SERIES, { ...quoted(24, 150), currency: "usd" })).toBeNull();
   });
 });
 

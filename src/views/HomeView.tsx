@@ -32,17 +32,22 @@ import {
   UNKNOWN,
 } from "../lib/format";
 import { plainMessage } from "../lib/ipc";
-import type { PriceRange, SyncStamp, TxSummary, WalletMeta, WalletSnapshot } from "../lib/ipc";
+import type {
+  PriceRange,
+  PriceReading,
+  SyncStamp,
+  TxSummary,
+  WalletMeta,
+  WalletSnapshot,
+} from "../lib/ipc";
 import { policyDigest } from "../lib/policy";
 import { balanceSeries } from "../lib/series";
 import {
+  changeOver,
   priceReading,
   quoteOf,
-  shownSeries,
-  torDown,
   useFiatRate,
   usePriceHistory,
-  usePriceTable,
   useRenameWallet,
   useSnapshot,
   useUtxos,
@@ -521,9 +526,17 @@ function LinkRow({
     nothing at a glance. */
 const CARD_RANGES: PriceRange[] = ["day", "week", "month", "year"];
 
+/** Why the card has no price, from the core's last reading. */
+function missingPrice(reading: PriceReading | null): string {
+  const trouble = reading?.state === "missing" ? reading.trouble : null;
+  if (trouble?.kind === "tor") return "Tor is not available, so no price was asked.";
+  return trouble?.lacks === "exchange_rate"
+    ? "The exchange rate source did not answer."
+    : "The price sources did not answer.";
+}
+
 function PriceCard() {
   const { fiatEnabled, fiatCurrency, priceRange, setPriceRange } = useUi();
-  const table = usePriceTable().data;
   const range = CARD_RANGES.includes(priceRange) ? priceRange : "month";
   // Fiat off means silent: the card used to ask for a year of price at
   // every launch whatever the setting said, which tells a third party
@@ -531,30 +544,15 @@ function PriceCard() {
   const history = usePriceHistory(range, fiatEnabled);
   const rate = useFiatRate();
   const now = useNow();
-  // A refresh that failed keeps the series before it on screen, dated,
-  // while it is younger than what the core keeps a quote; older, its
-  // last point would read as today's price.
-  const shown = shownSeries(history, fiatCurrency, table?.keep_secs, now);
-  const answer = shown?.series;
-  const points = answer?.points ?? [];
-  const first = points[0];
-  const last = points[points.length - 1];
-  // The figure is the price the amounts use. The series has a point an
-  // hour, so its end is older, and only stands in while there is no
-  // quote; a series that does not come takes no price off the card.
+  // The figure is the price the amounts use, or none when they have
+  // none. The series only says how far it has moved.
   const reading = priceReading(rate);
   const quote = quoteOf(reading, fiatCurrency);
-  const live = quote && (!last || quote.at >= last.t) ? quote : null;
-  const price = live?.rate ?? last?.rate ?? null;
-  const agedFrom = live
-    ? reading?.state === "kept"
-      ? live.at
-      : null
-    : shown?.kept
-      ? shown.series.at
-      : null;
-  const arrive = useSwap(price === null);
-  const change = first && price !== null ? ((price - first.rate) / first.rate) * 100 : null;
+  const change = changeOver(history.data, quote);
+  // A reading in the currency chosen before is no trouble: the next one
+  // is on its way.
+  const awaited = rate.isPending || (reading !== null && reading.state !== "missing");
+  const arrive = useSwap(quote === null);
 
   if (!fiatEnabled) {
     // No range to pick over a price nobody fetched: an empty card says
@@ -586,10 +584,10 @@ function PriceCard() {
         </RadioGroup>
       }
     >
-      {price !== null ? (
+      {quote ? (
         <div className={`flex flex-1 flex-wrap content-end items-center gap-2.5 ${arrive}`}>
           <span className="tabular text-[22px] font-semibold leading-tight text-text">
-            {formatCurrency(price, fiatCurrency, { maximumFractionDigits: 0 })}
+            {formatCurrency(quote.rate, fiatCurrency, { maximumFractionDigits: 0 })}
           </span>
           {change !== null && (
             <span
@@ -604,19 +602,15 @@ function PriceCard() {
               {Math.abs(change).toFixed(1)}%
             </span>
           )}
-          {agedFrom !== null && (
+          {reading?.state === "kept" && (
             <p className="tabular basis-full font-ui text-xs text-muted">
-              Updated {relativeTime(agedFrom, now)}
+              Updated {relativeTime(quote.at, now)}
             </p>
           )}
         </div>
       ) : (
         <p className="font-ui text-sm text-muted">
-          {rate.isPending || (!history.isError && !answer)
-            ? "Loading…"
-            : torDown(history.error)
-              ? "Tor is not available, so no price was asked."
-              : "The price sources did not answer."}
+          {awaited ? "Loading…" : missingPrice(reading)}
         </p>
       )}
     </Card>
