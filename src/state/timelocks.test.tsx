@@ -193,7 +193,23 @@ describe("the switcher", () => {
     renderIn(<Rail />);
     const button = await switcher();
     await waitFor(() => expect(button.querySelector("[data-timelock-corner]")).not.toBeNull());
-    expect(button).toHaveAttribute("title", "Alpha · Another wallet has a timelock alert");
+    // And in words beside it, under the pointer and under the keyboard's
+    // focus. jsdom has neither state: the test says which one holds.
+    let reached = ":focus-visible";
+    const original = Element.prototype.matches;
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector) {
+      return selector === ":hover" || selector === ":focus-visible"
+        ? selector === reached && this === button
+        : original.call(this, selector);
+    });
+    const words = "Alpha · Another wallet has a timelock alert";
+    fireEvent.focus(button);
+    expect((await screen.findByRole("tooltip")).textContent).toBe(words);
+    fireEvent.blur(button);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    reached = ":hover";
+    await userEvent.setup().hover(button);
+    expect((await screen.findByRole("tooltip")).textContent).toBe(words);
   });
 
   /** jsdom lays nothing out: every row is 40px tall, 48px apart, in the

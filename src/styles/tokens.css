@@ -61,6 +61,16 @@
   --color-confirmed-surface: #dcf5e6;
   --color-pending: #745400;
   --color-pending-surface: #fdf0cf;
+  /* The last stretch of a wait: between the amber and the red, which
+     stays kept for an alert. */
+  --color-imminent: #a05000;
+  --color-imminent-surface: #fce9d6;
+  /* The same two as the fill of a bar. The inks above are made to be
+     read; over a large shape they look brown. */
+  --color-pending-fill: #ae7e00;
+  --color-imminent-fill: #b85400;
+  /* The outline of what is empty in a bar: 3:1 on the ground around it. */
+  --color-gauge-edge: color-mix(in srgb, var(--color-muted) 72%, var(--color-background));
 
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-ui: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
@@ -158,6 +168,10 @@
   --color-confirmed-surface: #1f2933;
   --color-pending: #c1983a;
   --color-pending-surface: #1f2933;
+  --color-imminent: #ffa04d;
+  --color-imminent-surface: #1f2933;
+  --color-pending-fill: #c1983a;
+  --color-imminent-fill: #ffa04d;
   --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.5);
   /* What the platform draws itself (a radio, a checkbox, a scrollbar)
      follows the ramp: left on the light scheme, a radio not chosen was
@@ -187,6 +201,10 @@
   --color-confirmed-surface: #1f2933;
   --color-pending: #c1983a;
   --color-pending-surface: #1f2933;
+  --color-imminent: #ffa04d;
+  --color-imminent-surface: #1f2933;
+  --color-pending-fill: #c1983a;
+  --color-imminent-fill: #ffa04d;
 }
 /* No dark override for the rail: the island keeps the exact same values
    in both themes. In dark the canvas ramp moves up one step instead, so

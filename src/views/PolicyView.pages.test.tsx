@@ -48,7 +48,7 @@ async function readPage(snapshot: PolicySnapshot): Promise<string[]> {
       return;
     }
     if (LINES.has(element.tagName)) {
-      lines.push(words(element).replace(/^Around \w{3} \d{2}, \d{4}$/, "Around [date]"));
+      lines.push(words(element).replace(/^Unlocks around \w{3} \d{2}, \d{4}$/, "Unlocks around [date]"));
       return;
     }
     for (const child of element.children) walk(child);
@@ -58,6 +58,18 @@ async function readPage(snapshot: PolicySnapshot): Promise<string[]> {
   client.clear();
   return lines;
 }
+
+/** A wait that is not over never reads as over: with one block left of a
+    year, the page and a screen reader stop at 99%. */
+it("never says a wait is complete while a block is left", async () => {
+  const last: PolicySnapshot = structuredClone(RELATIVE);
+  const recovery = last.branches[1]!;
+  if (recovery.state.kind !== "per_coin") throw new Error("a coin is counted here");
+  recovery.state.next = { remaining_blocks: 1, remaining_seconds: 600, unlocks_at_unix: 1_750_000_600 };
+  const page = await readPage(last);
+  expect(page).toContain("[bar 99%]");
+  expect(page.join("\n")).not.toContain("100%");
+});
 
 /** Four wallets the core read, the page they make. The same lines
     whatever the core's version or the app's: a change here is a change
@@ -74,36 +86,44 @@ describe("the Policy page of a wallet the core read", () => {
       "Key A 3442193e",
       "Key B 5c1bd648",
       "Recovery",
-      "[pending clock] 1 of 3 coins unlocked",
+      "[imminent clock] 1 of 3 coins unlocked",
       "1 waiting for a block",
       "Key C, Key D and a wait of 4\u00a0320 blocks",
       "Key C bef5a2f9",
       "Key D ee7ab90c",
       "4\u00a0320 blocks after the coin arrives ≈ 30 days",
-      "Next coin 319 blocks ≈ 2 days",
+      "Next coin to unlock",
+      "Very soon",
+      "≈ 2 days left",
+      "319 blocks",
       "[bar 93%]",
-      "93% of the wait",
-      "Around [date]",
+      "93% of the wait is over",
+      "Unlocks around [date]",
+      "Refresh the timelock: sweep your coins to an address of this wallet to restart the wait.",
       "Emergency",
       "[neutral clock] 1 of 3 coins unlocked",
       "1 waiting for a block",
       "Key D and a wait of 26\u00a0280 blocks",
       "Key D ee7ab90c",
       "26\u00a0280 blocks after the coin arrives ≈ 183 days",
-      "Next coin 22\u00a0279 blocks ≈ 155 days",
+      "Next coin to unlock",
+      "≈ 155 days left",
+      "22\u00a0279 blocks",
       "[bar 15%]",
-      "15% of the wait",
-      "Around [date]",
+      "15% of the wait is over",
+      "Unlocks around [date]",
       "Recovery 3",
       "[neutral clock] 1 of 3 coins unlocked",
       "1 waiting for a block",
       "Key C and a wait of 52\u00a0560 blocks",
       "Key C bef5a2f9",
       "52\u00a0560 blocks after the coin arrives ≈ 1 year",
-      "Next coin 48\u00a0559 blocks ≈ 337 days",
+      "Next coin to unlock",
+      "≈ 337 days left",
+      "48\u00a0559 blocks",
       "[bar 8%]",
-      "8% of the wait",
-      "Around [date]",
+      "8% of the wait is over",
+      "Unlocks around [date]",
       "Keys",
       "Key A 3442193e xpub661M…GMcet8",
       "Key B 5c1bd648 xpub68Gm…vgGDnw",
@@ -130,10 +150,12 @@ describe("the Policy page of a wallet the core read", () => {
       "Key B and a wait of 52\u00a0560 blocks",
       "Key B 5c1bd648",
       "52\u00a0560 blocks after the coin arrives ≈ 1 year",
-      "Next coin 42\u00a0559 blocks ≈ 296 days",
+      "Next coin to unlock",
+      "≈ 296 days left",
+      "42\u00a0559 blocks",
       "[bar 19%]",
-      "19% of the wait",
-      "Around [date]",
+      "19% of the wait is over",
+      "Unlocks around [date]",
       "Keys",
       "Key A 3442193e xpub661M…GMcet8",
       "Key B 5c1bd648 xpub68Gm…vgGDnw",
@@ -145,7 +167,7 @@ describe("the Policy page of a wallet the core read", () => {
   });
 
   /** The same wallet before its first sync: no tip, so the coin that
-      waits has no count yet. The "Next coin" line says when it will,
+      waits has no count yet. The countdown says when it will,
       with no date and no bar, and nothing is lost with the pill. */
   it("reads a relative lock before the first sync", async () => {
     const unknown = { remaining_blocks: null, remaining_seconds: null, unlocks_at_unix: null };
@@ -171,7 +193,8 @@ describe("the Policy page of a wallet the core read", () => {
       "Key B and a wait of 52\u00a0560 blocks",
       "Key B 5c1bd648",
       "52\u00a0560 blocks after the coin arrives ≈ 1 year",
-      "Next coin known after the first sync",
+      "Next coin to unlock",
+      "Known after the first sync",
       "Keys",
       "Key A 3442193e xpub661M…GMcet8",
       "Key B 5c1bd648 xpub68Gm…vgGDnw",
@@ -196,6 +219,9 @@ describe("the Policy page of a wallet the core read", () => {
       "Key B and a wait of 52\u00a0560 blocks",
       "Key B 5c1bd648",
       "52\u00a0560 blocks after the coin arrives ≈ 1 year",
+      "Unlocked",
+      "[bar 100%]",
+      "Recovery can now spend every coin",
       "Keys",
       "Key A 3442193e xpub661M…GMcet8",
       "Key B 5c1bd648 xpub68Gm…vgGDnw",
@@ -220,13 +246,14 @@ describe("the Policy page of a wallet the core read", () => {
       "Key C and block 801\u00a0432 or later",
       "Key C bef5a2f9",
       "Block 801\u00a0432 ≈ in 10 days",
-      "Around [date]",
+      "Unlocks around [date]",
+      "Soon",
       "Emergency",
       "[neutral clock] In 4 years 9 months",
       "Key B and Mar 17, 2030 or later",
       "Key B 5c1bd648",
       "After Mar 17, 2030 ≈ in 4 years 9 months",
-      "Around [date]",
+      "Unlocks around [date]",
       "Time locks compare against this device's clock; the chain can lag by up to two hours.",
       "Keys",
       "Key A 3442193e xpub661M…GMcet8",

@@ -97,7 +97,7 @@ describe("UtxoTable", () => {
     expect(delay("aa")).toHaveTextContent("Unlocked");
     expect(delay("aa")).toHaveClass("text-confirmed");
     expect(delay("bb")).toHaveTextContent("In 2 days");
-    expect(delay("bb")).toHaveClass("text-pending");
+    expect(delay("bb")).toHaveClass("text-imminent");
     expect(delay("cc")).toHaveTextContent("After 30 days");
     expect(delay("cc")).toHaveClass("text-muted");
   });

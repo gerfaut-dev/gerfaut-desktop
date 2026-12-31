@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  ClockAlert,
   Coins,
   Copy,
   Lock,
@@ -13,14 +14,16 @@ import {
 import type { ReactNode } from "react";
 import { AddressChip } from "../components/AddressChip";
 import { Button, IconButton } from "../components/Button";
-import { WaitRuler } from "../components/Graduation";
 import { LoadFailure } from "../components/LoadFailure";
 import { Notice } from "../components/Notice";
 import { PageHeader } from "../components/PageHeader";
 import { Pill } from "../components/StatusPill";
-import { formatDate, groupThousands } from "../lib/format";
+import { timelockIcon } from "../components/TimelockBadge";
+import { WaitBar } from "../components/WaitBar";
+import { formatBlocks, formatDate, groupThousands } from "../lib/format";
 import { multipathDescriptor } from "../lib/descriptor";
 import type {
+  BranchTone,
   Network,
   PolicyBranch,
   PolicyKey,
@@ -36,7 +39,10 @@ import {
   countdown,
   describePolicy,
   hasTimeBasedLocks,
+  leftWords,
+  stepWord,
   timelockText,
+  waitShare,
 } from "../lib/policy";
 import { mutedWords, noteWords } from "../lib/timelocks";
 import { useSnapshot, useWalletPolicy } from "../state/queries";
@@ -144,7 +150,7 @@ function TimelockNote({ alert, network }: { alert: TimelockAlert; network: Netwo
     <div>
       <Notice
         tone={muted ? "neutral" : "info"}
-        icon={muted ? BellOff : alert.standing.kind === "open" ? LockOpen : Clock}
+        icon={muted ? BellOff : timelockIcon(alert)}
         action={
           <Button
             variant="secondary"
@@ -304,49 +310,106 @@ function BranchCard({ branch, keys }: { branch: PolicyBranch; keys: PolicyKey[] 
       </div>
       {timer && (
         <div className="rounded-b-[inherit] border-t border-border/60 bg-strip px-6 py-3">
-          <CountdownBlock timer={timer} />
+          <CountdownBlock timer={timer} path={branch.label} />
         </div>
       )}
     </section>
   );
 }
 
-/** What is left before the path opens: the blocks and the time they
-    come to, for a relative lock how far the nearest coin has come, and
-    the date that makes, or that its count comes with the first sync.
-    Neutral throughout; the pill holds the tone. */
-function CountdownBlock({ timer }: { timer: CountdownFigures }) {
-  const { remaining, progress, nextCoin } = timer;
-  return (
-    <div className="flex flex-col gap-1">
-      {nextCoin !== null && (
-        <p className="tabular text-[13px] font-medium text-text">
-          <span className={clsx(LABEL, "mr-2")}>Next coin</span>
-          {nextCoin}
-        </p>
-      )}
-      {progress !== null && (
-        <div
-          role="progressbar"
-          aria-label="Wait done"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-          aria-valuetext={`${Math.round(progress * 100)}% of the wait`}
-          className="mt-1.5"
-        >
-          <WaitRuler progress={progress} />
+/** What stands between the path and its opening: the coin that opens
+    first, in a time and in blocks, how much of its wait is over, and the
+    day that makes. The bar says how near by its colour, the word beside
+    the title says it without. */
+function CountdownBlock({ timer, path }: { timer: CountdownFigures; path: string }) {
+  switch (timer.kind) {
+    case "open":
+      return (
+        <div>
+          <p className={clsx(FIGURE, "flex items-center gap-1.5")}>
+            <LockOpen size={18} strokeWidth={2} aria-hidden className="shrink-0 text-confirmed" />
+            Unlocked
+          </p>
+          <WaitBar progress={null} tone="confirmed" />
+          <p className="mt-1.5 text-xs text-muted">{path} can now spend every coin</p>
         </div>
+      );
+    case "unknown":
+      return (
+        <div>
+          <p className={LABEL}>Next coin to unlock</p>
+          <p className="mt-0.5 text-[13px] text-text">Known after the first sync</p>
+        </div>
+      );
+    case "fixed":
+      // The pill says how long: only the day is left to say.
+      return (
+        <div className="tabular flex flex-wrap items-center justify-between gap-x-3 text-xs">
+          <OpensAround at={timer.remaining.unlocks_at_unix} />
+          <StepWord tone={timer.tone} />
+        </div>
+      );
+    case "next_coin": {
+      const { remaining, progress, tone } = timer;
+      return (
+        <div className="tabular">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <p className={LABEL}>Next coin to unlock</p>
+            <StepWord tone={tone} />
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-3">
+            <p className={FIGURE}>{leftWords(remaining)}</p>
+            {/* Without a time, the blocks are already the figure. */}
+            {remaining.remaining_blocks !== null && remaining.remaining_seconds !== null && (
+              <p className="text-[13px] text-muted">{formatBlocks(remaining.remaining_blocks)}</p>
+            )}
+          </div>
+          {progress !== null && <WaitBar progress={progress} tone={tone} />}
+          <div
+            className={clsx(
+              "flex flex-wrap justify-between gap-x-4 text-xs text-muted",
+              progress === null ? "mt-0.5" : "mt-1.5",
+            )}
+          >
+            {/* The bar says it to a screen reader. */}
+            {progress !== null && <p aria-hidden>{waitShare(progress)} of the wait is over</p>}
+            <OpensAround at={remaining.unlocks_at_unix} />
+          </div>
+          {timer.refresh && (
+            <p className="mt-2 text-xs text-pretty text-text">
+              Refresh the timelock: sweep your coins to an address of this wallet to restart the
+              wait.
+            </p>
+          )}
+        </div>
+      );
+    }
+  }
+}
+
+/** The one figure of a countdown. */
+const FIGURE = "font-ui text-lg leading-[1.35] font-semibold tracking-[-0.01em] text-text";
+
+function OpensAround({ at }: { at: number | null }) {
+  return at === null ? null : <p className="text-text">Unlocks around {formatDate(at)}</p>;
+}
+
+/** "Soon", "Very soon": the step of the wait, with a glyph of its own.
+    Nothing for a path further off. */
+function StepWord({ tone }: { tone: BranchTone }) {
+  const word = stepWord(tone);
+  if (word === null) return null;
+  const Glyph = tone === "imminent" ? ClockAlert : Clock;
+  return (
+    <p
+      className={clsx(
+        "inline-flex items-center gap-1 font-ui text-xs font-semibold",
+        tone === "imminent" ? "text-imminent" : "text-pending",
       )}
-      {/* The ruler ends on the day the path opens, so the date stands at
-          its end and how far the wait has come at its start. */}
-      <div className="tabular flex flex-wrap justify-between gap-x-4 text-xs text-muted">
-        {progress !== null && <p aria-hidden>{`${Math.round(progress * 100)}% of the wait`}</p>}
-        {remaining.unlocks_at_unix !== null && (
-          <p>Around {formatDate(remaining.unlocks_at_unix)}</p>
-        )}
-      </div>
-    </div>
+    >
+      <Glyph size={14} strokeWidth={2} aria-hidden className="shrink-0" />
+      {word}
+    </p>
   );
 }
 

@@ -137,7 +137,7 @@ export function TimelockAlertsCard({
         <div>
           <SettingRow
             title="Near means less than"
-            hint="Also what the Policy page and the UTXO list show in amber."
+            hint="Also when the Policy page and the UTXO list start to warn."
             hintId={`${ids}-threshold`}
           >
             <ThresholdField

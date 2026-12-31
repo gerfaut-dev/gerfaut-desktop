@@ -1,7 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   BranchTone,
   PolicyKey,
@@ -105,6 +105,7 @@ const LIANA_POLICY: PolicySnapshot = {
       state: { kind: "per_coin", unlocked: 1, waiting: 0, locked: 2, next: NEXT_COIN },
       spendable_now: false,
       tone: "neutral",
+      wait: { total_seconds: 52_560 * 600, restartable: true },
       coins: [],
     },
   ],
@@ -141,6 +142,7 @@ const MULTISIG_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      wait: null,
       coins: [],
     },
   ],
@@ -170,6 +172,7 @@ const ANY_KEY_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      wait: null,
       coins: [],
     },
   ],
@@ -201,6 +204,7 @@ const ANY_OF_THREE_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      wait: null,
       coins: [],
     },
   ],
@@ -276,6 +280,7 @@ function timeLocked(seconds: number, tone: BranchTone): PolicySnapshot {
         state: { kind: "locked", until: remaining },
         spendable_now: false,
         tone,
+        wait: null,
         coins: [],
       },
     ],
@@ -323,6 +328,7 @@ function heightLocked(blocks: number, tone: BranchTone = "neutral"): PolicySnaps
         state: { kind: "locked", until: remaining },
         spendable_now: false,
         tone,
+        wait: null,
         coins: [],
       },
     ],
@@ -936,7 +942,7 @@ describe("policy page", () => {
     expect(
       within(recovery).getByText(/^52.560 blocks after the coin arrives ≈ 1 year$/),
     ).toBeInTheDocument();
-    // The pill keeps to the count; the wait is the "Next coin" line's.
+    // The pill keeps to the count; the wait is the countdown's.
     const pill = within(recovery).getByText("1 of 3 coins unlocked");
     expect(pill).not.toHaveTextContent(/next in|waiting/);
     expect(pill.querySelector("[data-glyph='clock']")).not.toBe(null);
@@ -948,10 +954,9 @@ describe("policy page", () => {
     // way, said in words too rather than read out as a bare percentage.
     const bar = within(recovery).getByRole("progressbar");
     expect(bar).toHaveAttribute("aria-valuenow", "19");
-    expect(bar).toHaveAttribute("aria-valuetext", "19% of the wait");
-    expect(within(recovery).getByText("Next coin").parentElement).toHaveTextContent(
-      /42.480 blocks ≈ 295 days/,
-    );
+    expect(bar).toHaveAttribute("aria-valuetext", "19% of the wait is over");
+    expect(within(recovery).getByText("≈ 295 days left")).toBeInTheDocument();
+    expect(within(recovery).getByText(/^42.480 blocks$/)).toBeInTheDocument();
     // Block locks need no clock caveat.
     expect(screen.queryByText(/device's clock/)).not.toBeInTheDocument();
   });
@@ -1458,13 +1463,13 @@ describe("the date of the last sync", () => {
     expect(syncLine()).toHaveClass("text-muted");
   });
 
-  /** The row already says it: the line adds no date it has not got,
-      and never "Never synced". */
+  /** The button shows a turning icon alone, so the line says it: with no
+      date it has not got, and never "Never synced". */
   it("says nothing more than a sync that runs before the first one answers", async () => {
     withWallets([{ ...WALLET, last_sync: null }], { sync_all: () => new Promise(() => {}) });
     renderApp();
     expect(await (await rail()).findByRole("button", { name: "Syncing…" })).toBeInTheDocument();
-    expect(syncLine()).toHaveTextContent(/^$/);
+    expect(syncLine()).toHaveTextContent(/^Syncing…$/);
     expect(sidebar().queryByText("Never synced")).not.toBeInTheDocument();
   });
 
@@ -1486,7 +1491,24 @@ describe("the date of the last sync", () => {
       const user = userEvent.setup();
       await synced();
       await user.click(sidebar().getByRole("button", { name: "Collapse sidebar" }));
+      // The words fade first; the folded rail is what comes after.
+      await waitFor(() => expect(sidebar().queryByText("Overview")).not.toBeInTheDocument());
     }
+
+    /** What the tooltip of the row says once the keyboard reaches it.
+        jsdom has no focus-visible state: the test says it holds. */
+    async function tipOf(row: HTMLElement) {
+      const original = Element.prototype.matches;
+      vi.spyOn(Element.prototype, "matches").mockImplementation(function (
+        this: Element,
+        selector,
+      ) {
+        return selector === ":focus-visible" ? this === row : original.call(this, selector);
+      });
+      fireEvent.focus(row);
+      return (await screen.findByRole("tooltip")).textContent;
+    }
+    afterEach(() => vi.restoreAllMocks());
 
     /** In sight in the tooltip; to a screen reader, once: the row is
         named by its label and described by the line. */
@@ -1495,7 +1517,7 @@ describe("the date of the last sync", () => {
       renderApp();
       await fold();
       const row = sidebar().getByRole("button", { name: "Sync all" });
-      expect(row).toHaveAttribute("title", "Sync all · Synced 2 min ago");
+      expect(await tipOf(row)).toBe("Sync all · Synced 2 min ago");
       expect(row).toHaveAccessibleDescription("Synced 2 min ago");
       expect(row.querySelector("[data-mark]")).toBe(null);
     });
@@ -1505,7 +1527,7 @@ describe("the date of the last sync", () => {
       renderApp();
       await fold();
       const row = sidebar().getByRole("button", { name: "Sync all" });
-      expect(row).toHaveAttribute("title", "Sync all · Synced 45 min ago");
+      expect(await tipOf(row)).toBe("Sync all · Synced 45 min ago");
       const mark = row.querySelector("[data-mark='stale']");
       expect(mark).toHaveClass("text-pending");
       expect(mark!.querySelector("[data-glyph='clock-alert']")).not.toBe(null);
@@ -1517,7 +1539,7 @@ describe("the date of the last sync", () => {
       renderApp();
       await fold();
       const row = sidebar().getByRole("button", { name: "Sync all" });
-      expect(row).toHaveAttribute("title", "Sync all · Sync failed · last sync 4 min ago");
+      expect(await tipOf(row)).toBe("Sync all · Sync failed · last sync 4 min ago");
       expect(row.querySelector("[data-mark='failed'] [data-glyph='alert-triangle']")).not.toBe(null);
     });
   });

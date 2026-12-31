@@ -341,9 +341,6 @@ function remainingTime(remaining: Remaining): string {
   return "an unknown time";
 }
 
-/** What the "Next coin" line says of a coin that has no count yet. */
-export const NEXT_COIN_UNKNOWN = "known after the first sync";
-
 function coinsPhrase(unlocked: number, total: number): string {
   return `${groupThousands(String(unlocked))} of ${groupThousands(String(total))} coin${
     total === 1 ? "" : "s"
@@ -351,9 +348,9 @@ function coinsPhrase(unlocked: number, total: number): string {
 }
 
 /** The state pill of a branch: tone, glyph and words. The tone is the
-    core's — Lichen when open, Ambre under the threshold of the timelock
-    alerts, neutral before —
-    and the glyph and the words say it without the colour. */
+    core's — Lichen when open, orange in the last stretch, Ambre under
+    the threshold of the timelock alerts, neutral before — and the glyph
+    and the words say it without the colour. */
 export function branchStatus(branch: PolicyBranch): BranchStatus {
   const { state, tone } = branch;
   switch (state.kind) {
@@ -365,8 +362,8 @@ export function branchStatus(branch: PolicyBranch): BranchStatus {
       return { tone, glyph: "clock", text: `In ${remainingWords(state.until)}`, waiting: null };
     case "per_coin": {
       // The pill keeps to the count: how long the next coin waits is the
-      // "Next coin" line's to say, and the coins a block away have a
-      // line of their own.
+      // countdown's to say, and the coins a block away have a line of
+      // their own.
       const total = state.unlocked + state.waiting + state.locked;
       return {
         tone,
@@ -384,37 +381,76 @@ export function branchStatus(branch: PolicyBranch): BranchStatus {
   }
 }
 
-/** What the countdown under a pill shows: the remaining figures and,
-    for a relative lock, how much of the wait the nearest coin has done. */
-export interface Countdown {
-  remaining: Remaining;
-  /** Elapsed share of the wait, 0 to 1; null for an absolute lock,
-      which has no start to measure from. */
-  progress: number | null;
-  /** The words of the "Next coin" line, for a relative lock, whose
-      figures are those of the coin that opens first; null for an
-      absolute lock, which has no such line. */
-  nextCoin: string | null;
-}
+/** What stands under a branch, on the way to its opening. */
+export type Countdown =
+  /** The coin that opens first, and how long it still waits. */
+  | {
+      kind: "next_coin";
+      remaining: Remaining;
+      tone: BranchTone;
+      /** The share of the wait behind it, 0 to 1. Null when a fixed
+          height or date decides: that wait has no start to measure from. */
+      progress: number | null;
+      /** Whether to say how to start the wait over: once it is near, and
+          only where moving the coin does it. */
+      refresh: boolean;
+    }
+  /** A fixed height or date, the same for every coin. */
+  | { kind: "fixed"; remaining: Remaining; tone: BranchTone }
+  /** A coin waits, for a time nobody knows before the first sync. */
+  | { kind: "unknown" }
+  /** Every coin has done its wait. */
+  | { kind: "open" };
 
 export function countdown(branch: PolicyBranch): Countdown | null {
-  const { state } = branch;
+  const { state, tone, wait } = branch;
   if (state.kind === "locked") {
-    return known(state.until) ? { remaining: state.until, progress: null, nextCoin: null } : null;
+    return known(state.until) ? { kind: "fixed", remaining: state.until, tone } : null;
   }
-  if (state.kind !== "per_coin" || state.next === null) return null;
+  if (state.kind !== "per_coin") return null;
+  if (state.next === null) return tone === "confirmed" ? { kind: "open" } : null;
   // Before the first sync there is no tip to count the coin from: that
-  // it waits is known, for how long is not yet, and the line says when
-  // it will be. No figure, no date, no bar.
-  if (!known(state.next)) {
-    return { remaining: state.next, progress: null, nextCoin: NEXT_COIN_UNKNOWN };
-  }
-  const total = relativeWait(branch);
-  const progress =
-    total === 0 || state.next.remaining_seconds === null
-      ? null
-      : Math.min(1, Math.max(0, (total - state.next.remaining_seconds) / total));
-  return { remaining: state.next, progress, nextCoin: remainingWords(state.next) };
+  // it waits is known, for how long is not yet. No figure, no date, no
+  // bar.
+  if (!known(state.next)) return { kind: "unknown" };
+  const left = state.next.remaining_seconds;
+  return {
+    kind: "next_coin",
+    remaining: state.next,
+    tone,
+    progress:
+      wait === null || left === null
+        ? null
+        : Math.min(1, Math.max(0, (wait.total_seconds - left) / wait.total_seconds)),
+    refresh: wait !== null && wait.restartable && (tone === "pending" || tone === "imminent"),
+  };
+}
+
+/** The share of a wait that is not over, as a whole percentage. It stops
+    at 99: the hundredth is the opening itself. */
+export function waitPercent(progress: number): number {
+  return Math.min(99, Math.round(progress * 100));
+}
+
+/** The same as it is written: "67%", "<1%" once a block has counted. */
+export function waitShare(progress: number): string {
+  return progress > 0 && progress < 0.01 ? "<1%" : `${waitPercent(progress)}%`;
+}
+
+/** What is left, on its own: "≈ 70 days left", "Under a minute left".
+    In blocks when the time is not known. */
+export function leftWords(remaining: Remaining): string {
+  const { remaining_seconds: seconds, remaining_blocks: blocks } = remaining;
+  if (seconds === null) return blocks === null ? "Unknown time left" : `${formatBlocks(blocks)} left`;
+  const words = durationWords(seconds);
+  return words.startsWith("under") ? `${capitalize(words)} left` : `≈ ${words} left`;
+}
+
+/** The step of a wait that is near, in a word: a branch further off, or
+    open, has none. */
+export function stepWord(tone: BranchTone): "Soon" | "Very soon" | null {
+  if (tone === "pending") return "Soon";
+  return tone === "imminent" ? "Very soon" : null;
 }
 
 // --- sentences ------------------------------------------------------------

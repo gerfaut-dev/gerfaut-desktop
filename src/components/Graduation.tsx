@@ -66,51 +66,6 @@ export function DayScale({ days, marks }: { days: number; marks: DayMark[] }) {
   );
 }
 
-const NOTCHES = 60;
-const RULE_HEIGHT = 14;
-
-/** A wait on a graduated ruler: what is behind in ink, what is left in
-    grey, and a needle where it stands. Neutrals only; the colour of the
-    state is the pill's to give. The caller says the figure. */
-export function WaitRuler({ progress }: { progress: number }) {
-  const at = Math.max(0, Math.min(1, progress));
-  return (
-    <svg
-      aria-hidden
-      width="100%"
-      height={RULE_HEIGHT}
-      shapeRendering="crispEdges"
-      className="block overflow-visible"
-    >
-      {Array.from({ length: NOTCHES + 1 }, (_, i) => {
-        const done = i / NOTCHES <= at;
-        const height = i % 10 === 0 ? 8 : 5;
-        return (
-          <rect
-            key={i}
-            x={`${(i / NOTCHES) * 100}%`}
-            y={RULE_HEIGHT - height}
-            width={1}
-            height={height}
-            transform={i === NOTCHES ? "translate(-1)" : undefined}
-            fill={done ? "var(--color-text)" : "var(--color-muted)"}
-            opacity={done ? 0.8 : 0.5}
-          />
-        );
-      })}
-      <rect
-        x={`${at * 100}%`}
-        y={0}
-        width={2}
-        height={RULE_HEIGHT}
-        transform={`translate(${at === 1 ? -2 : at === 0 ? 0 : -0.5})`}
-        fill="var(--color-text)"
-        data-needle
-      />
-    </svg>
-  );
-}
-
 /** The names a ruler has the room for, and how far from its ends one
     stays, where the first and the last day are written. */
 const NAMES = 5;

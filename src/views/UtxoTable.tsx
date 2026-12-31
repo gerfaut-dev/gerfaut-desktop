@@ -8,6 +8,7 @@ import { useFiatValue } from "../components/Amount";
 import { EmptyState } from "../components/EmptyState";
 import { ReusedMark } from "../components/ReusedMark";
 import { HEADER_CELL, StateCell } from "../components/StateCell";
+import { TIMELOCK_INK } from "../components/TimelockBadge";
 import { useClipboard } from "../state/clipboard";
 import { useUi } from "../state/store";
 
@@ -259,12 +260,6 @@ function UtxoRow({
   );
 }
 
-const TONE_TEXT = {
-  confirmed: "text-confirmed",
-  pending: "text-pending",
-  neutral: "text-muted",
-} as const;
-
 /** Where a coin stands on the timed branch: a glyph and the words of
     the Overview's policy row, in the core's tone, so the colour never
     says it alone. Empty for a coin the policy has not counted yet, the
@@ -278,7 +273,7 @@ function CoinDelay({ timed, outpoint }: { timed: NamedBranch; outpoint: string }
     <span
       data-coin-delay
       title={`${timed.name} ${words.text}`}
-      className={clsx("flex min-w-0 items-center gap-1.5 font-ui text-[13px]", TONE_TEXT[words.tone])}
+      className={clsx("flex min-w-0 items-center gap-1.5 font-ui text-[13px]", TIMELOCK_INK[words.tone])}
     >
       <Glyph size={14} strokeWidth={1.5} aria-hidden className="shrink-0" />
       <span className="truncate">{text}</span>

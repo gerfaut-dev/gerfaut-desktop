@@ -39,7 +39,7 @@ describe("each coin's delay on the branch the digest names", () => {
     expect(column(RECOVERY_PATHS, ["aa", "bb", "cc"])).toEqual([
       "unlocked · confirmed · check",
       // 4 001 blocks old on a 4 320-block lock: 319 blocks, under thirty days.
-      "in 2 days · pending · clock",
+      "in 2 days · imminent · clock",
       // Not in a block: the whole lock is still ahead of it.
       "after 30 days · neutral · clock",
     ]);
@@ -97,6 +97,7 @@ describe("a coin before the first sync, and a primary path that waits", () => {
     state: { kind: "per_coin", unlocked: 0, waiting: 0, locked: 1, next: unknown },
     spendable_now: false,
     tone: "neutral",
+    wait: null,
     coins: [coin({ kind: "locked", until: unknown })],
   };
 
