@@ -8,6 +8,11 @@ import { Button } from "./Button";
 import { OpenFailure, useOpenExternal } from "./ExternalLink";
 import { Modal } from "./Modal";
 
+/** How long after the window comes back to the front the version waits.
+    The click that brings it back reaches the page just after the focus: on
+    a window opened by then it would land beside it, and close it unread. */
+export const AFTER_THE_CLICK_MS = 300;
+
 /** Says once that a newer Gerfaut is out, and what is new in it.
  *
  *  It opens on the Overview and nowhere else, when the person gets there
@@ -28,8 +33,16 @@ export function UpdateWindow() {
   useEffect(() => {
     if (!home) return;
     visit();
-    window.addEventListener("focus", visit);
-    return () => window.removeEventListener("focus", visit);
+    let coming: ReturnType<typeof setTimeout> | undefined;
+    const back = () => {
+      clearTimeout(coming);
+      coming = setTimeout(visit, AFTER_THE_CLICK_MS);
+    };
+    window.addEventListener("focus", back);
+    return () => {
+      clearTimeout(coming);
+      window.removeEventListener("focus", back);
+    };
   }, [home, visit]);
 
   // Taken down unanswered, by the lock: it is not closed, and opens

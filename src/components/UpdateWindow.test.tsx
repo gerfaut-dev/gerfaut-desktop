@@ -8,6 +8,7 @@ import { useUi } from "../state/store";
 import { CANDIDATE_URL, RELEASES_URL, useUpdate } from "../state/update";
 import { renderApp, SETTINGS } from "../test/app";
 import { APP_VERSION } from "../views/settings/AboutSection";
+import { AFTER_THE_CLICK_MS } from "./UpdateWindow";
 
 const { openLink, downloadAddress } = vi.hoisted(() => ({
   openLink: vi.fn(),
@@ -194,8 +195,12 @@ async function checkFinds(core: Core, version: string) {
   await act(() => useUpdate.getState().session());
 }
 
-/** The person comes back to the window from another one. */
-const comeBack = () => fireEvent.focus(window);
+/** The person comes back to the window from another one, long enough for
+    a version to have opened, had one been known. */
+async function comeBack() {
+  fireEvent.focus(window);
+  await act(() => new Promise((resolve) => setTimeout(resolve, AFTER_THE_CLICK_MS + 20)));
+}
 
 /** The app is up and its session has been answered. */
 async function settled(core: Core, sessions = 1) {
@@ -266,8 +271,24 @@ describe("the window of a new version", () => {
     expect(useUpdate.getState().status?.announce).toBe("0.2.0");
     expect(offer()).not.toBeInTheDocument();
 
-    comeBack();
+    await comeBack();
     expect(await findOffer()).toBeInTheDocument();
+  });
+
+  it("is not closed by the click that brings the window back", async () => {
+    const core = mockCore({ finds: null });
+    renderApp();
+    const user = userEvent.setup();
+    await settled(core);
+    await checkFinds(core, "0.2.0");
+
+    // The focus first, then the click itself, as every system sends them.
+    fireEvent.focus(window);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    await user.click(screen.getByText("No wallets watched yet"));
+
+    expect(await findOffer()).toBeInTheDocument();
+    expect(core.dismissed).toBeNull();
   });
 
   it.each([
@@ -284,7 +305,7 @@ describe("the window of a new version", () => {
     await waitFor(() => expect(offer()).not.toBeInTheDocument());
     await waitFor(() => expect(core.dismissed).toBe("0.2.0"));
     expect(openLink).not.toHaveBeenCalled();
-    comeBack();
+    await comeBack();
     expect(offer()).not.toBeInTheDocument();
 
     // The next launch, from what the core kept.
@@ -292,14 +313,14 @@ describe("the window of a new version", () => {
     reset();
     renderApp();
     await settled(core, 2);
-    comeBack();
+    await comeBack();
     expect(useUpdate.getState().status?.available).toBe("0.2.0");
     expect(offer()).not.toBeInTheDocument();
 
     // The version after it opens it again.
     core.available = "0.3.0";
     await act(() => useUpdate.getState().load());
-    comeBack();
+    await comeBack();
     expect(await findOffer()).toHaveAccessibleName("Gerfaut 0.3.0 is available");
   });
 
@@ -336,19 +357,19 @@ describe("the window of a new version", () => {
     // On another page, coming back to the window opens nothing.
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await checkFinds(core, "0.2.0");
-    comeBack();
+    await comeBack();
     expect(offer()).not.toBeInTheDocument();
 
     // On the Overview, not over what is open there.
     act(() => useUi.getState().setAddWalletOpen(true));
     act(() => useUi.getState().setView("home"));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    comeBack();
+    await comeBack();
     expect(offer()).not.toBeInTheDocument();
 
     act(() => useUi.getState().setAddWalletOpen(false));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    comeBack();
+    await comeBack();
     expect(await findOffer()).toBeInTheDocument();
   });
 
@@ -358,7 +379,7 @@ describe("the window of a new version", () => {
     const user = userEvent.setup();
 
     expect(await screen.findByText("Locked")).toBeInTheDocument();
-    comeBack();
+    await comeBack();
     // Long enough for a session to have opened, had one been started.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(core.sessions).toBe(0);
@@ -426,7 +447,7 @@ describe("the system notification", () => {
     expect(core.notified).toBe("said");
 
     // Coming back, which is what a click on it does, opens the window.
-    comeBack();
+    await comeBack();
     expect(await findOffer()).toBeInTheDocument();
   });
 
