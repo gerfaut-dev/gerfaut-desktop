@@ -1,0 +1,8 @@
+gerfaut-notes 1
+app desktop
+version 0.2.0-rc.4
+A window says what is new in each version
+A notification when a new version is out
+The update button downloads the right file for your computer
+Policy says that a block opens a timelock set to a date
+Settings say how to start Live watch when it is off
