@@ -92,7 +92,7 @@ export function Modal({
         }}
         onEscapeKeyDown={(event) => {
           // The modal owns Escape while it is on top: nothing under it
-          // (a menu, the update notice) closes as well.
+          // (a menu, another modal) closes as well.
           event.stopPropagation();
           if (!closable) event.preventDefault();
         }}

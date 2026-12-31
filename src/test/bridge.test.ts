@@ -607,6 +607,9 @@ const updateStatus = object<ipc.UpdateStatus>("UpdateStatus")({
   announce: nullable(str),
   available: nullable(str),
   is_candidate: bool,
+  notes: array(str),
+  notify: bool,
+  notice: nullable(str),
   tor_unavailable: bool,
 });
 

@@ -48,6 +48,7 @@ mod single_instance;
 mod sync_state;
 #[cfg(any(windows, test))]
 mod toast;
+mod update_notice;
 
 /// Error shape every command returns; the frontend matches on `kind`.
 #[derive(Debug, Clone, Serialize)]
@@ -1079,6 +1080,9 @@ async fn update_session(
     state: tauri::State<'_, AppState>,
 ) -> CommandResult<gerfaut_core::updates::UpdateStatus> {
     state.unlocked()?;
+    // The notification sends nothing and costs nothing here: on, until
+    // the user says otherwise.
+    state.manager.settle_update_notify(true).await;
     Ok(state
         .manager
         .update_session(RELEASES, &running_version(&app))
@@ -1101,7 +1105,7 @@ async fn check_update(
         .await?)
 }
 
-/// Closes the notice on the release it announced.
+/// Closes the window on the version it announced.
 #[tauri::command]
 async fn dismiss_update(state: tauri::State<'_, AppState>, version: String) -> CommandResult<()> {
     state.unlocked()?;
@@ -1127,6 +1131,13 @@ async fn set_update_candidates(
 ) -> CommandResult<()> {
     state.unlocked()?;
     Ok(state.manager.set_update_candidates(candidates).await?)
+}
+
+/// Turns the system notification of a new version on or off.
+#[tauri::command]
+async fn set_update_notify(state: tauri::State<'_, AppState>, notify: bool) -> CommandResult<()> {
+    state.unlocked()?;
+    Ok(state.manager.set_update_notify(notify).await?)
 }
 
 // --- tor ---------------------------------------------------------------
@@ -1740,6 +1751,8 @@ pub fn run() {
             dismiss_update,
             set_update_automatic,
             set_update_candidates,
+            set_update_notify,
+            update_notice::notify_update,
             app_lock,
             set_app_lock,
             clear_app_lock,
@@ -2825,6 +2838,7 @@ mod tests {
             ("lib.rs", include_str!("lib.rs")),
             ("live.rs", include_str!("live.rs")),
             ("clipboard.rs", include_str!("clipboard.rs")),
+            ("update_notice.rs", include_str!("update_notice.rs")),
         ];
 
         let mut checked = 0;

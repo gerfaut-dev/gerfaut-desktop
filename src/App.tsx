@@ -5,7 +5,7 @@ import { Button } from "./components/Button";
 import { EmptyState } from "./components/EmptyState";
 import { Toast } from "./components/Toast";
 import { ShellNotices } from "./components/ShellNotices";
-import { UpdateNotice } from "./components/UpdateNotice";
+import { UpdateWindow } from "./components/UpdateWindow";
 import { Sidebar } from "./shell/Sidebar";
 import { useClipboardEvents } from "./state/clipboard";
 import { useLiveEvents } from "./state/live";
@@ -309,9 +309,6 @@ export default function App() {
 
         <main className="min-w-0 flex-1 p-2 pl-0">
           <div className="flex h-full flex-col overflow-hidden rounded-[var(--radius-canvas)] bg-background shadow-canvas">
-            {/* In the layout, above the page: it pushes the page down and
-                never covers what the page shows. */}
-            <UpdateNotice />
             <ShellNotices activeNetwork={settings.data.active_network} />
             {/* Positioned, so what a page places absolutely (a visually
                 hidden label) belongs to this scroll box and moves with
@@ -371,6 +368,7 @@ export default function App() {
         {/* And says, over the page in view, a save refused once the user
             had left it. */}
         <BackendRefusalNotice activeNetwork={settings.data.active_network} />
+        <UpdateWindow />
         <WelcomeTour open={tour === "open"} onClose={closeTour} beta={BETA} />
         <Toast />
       </div>

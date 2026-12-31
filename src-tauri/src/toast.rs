@@ -114,6 +114,30 @@ pub(crate) fn post(app: &tauri::AppHandle, notice: &Notice) -> Result<(), String
     Ok(())
 }
 
+/// Posts the toast of a new version, under a tag of its own in [`GROUP`]:
+/// the toast of the version after it takes its place. A click brings
+/// Gerfaut forward, through its shortcut and the single instance.
+#[cfg(windows)]
+pub(crate) fn post_update(app: &tauri::AppHandle, title: String, body: &'static str) {
+    use tauri_plugin_notification::NotificationExt;
+
+    let exe_dir = tauri::utils::platform::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .unwrap_or_default();
+    let app_id = app_id(&exe_dir, &app.config().identifier).to_owned();
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let posted = show(&app_id, &title, body, Some("update")).or_else(|error| {
+            eprintln!("gerfaut: the toast was refused ({error}), posting it through the plugin");
+            app.notification().builder().title(&title).body(body).show()
+        });
+        if let Err(error) = posted {
+            eprintln!("gerfaut: the new version was not notified: {error}");
+        }
+    });
+}
+
 /// Shows one toast: the title, the body, and the tag in [`GROUP`] when
 /// there is one. The text goes in as text nodes of the system's own
 /// template, never through markup: a wallet name cannot shape the toast.
