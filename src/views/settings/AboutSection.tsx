@@ -7,16 +7,15 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../../components/Button";
 import { CardFoot } from "../../components/Strip";
 import { OpenFailure, useOpenExternal } from "../../components/ExternalLink";
 import { Pill } from "../../components/StatusPill";
 import { isKind } from "../../lib/ipc";
-import { downloadAddress } from "../../lib/links";
 import { useCheckUpdate } from "../../state/queries";
 import { useUi } from "../../state/store";
-import { CANDIDATE, CANDIDATE_URL, RELEASES_URL, useUpdate } from "../../state/update";
+import { CANDIDATE, updateAddress, useUpdate } from "../../state/update";
 import { DiagnosticsDialog } from "./DiagnosticsDialog";
 import { SectionCard, SettingRow, Toggle } from "./primitives";
 
@@ -41,9 +40,9 @@ export const PRIVACY_URL = "https://gerfaut-wallet.com/privacy";
     diagnostics beside them stay.
 
     A newer release already known, from the daily check or from an
-    earlier press of the button, is offered as soon as the card opens:
-    this is where the update notice sends people. Which release that is
-    comes from the core. The download button opens an address this app
+    earlier press of the button, is offered as soon as the card opens,
+    long after its window was closed. Which release that is comes from
+    the core. The download button opens an address this app
     names itself, never one the network answered: the file of the kind it
     was installed from, or the download page when that is not certain.
 
@@ -59,8 +58,7 @@ export function AboutSection() {
   const auto = useUpdate((state) => state.status?.automatic ?? null);
   const candidates = useUpdate((state) => state.status?.candidates ?? null);
   const isCandidate = useUpdate((state) => state.status?.is_candidate ?? false);
-  const arriving = useUpdate((state) => state.arriving);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const notify = useUpdate((state) => state.status?.notify ?? null);
   const torUnavailable = useUpdate((state) => state.status?.tor_unavailable ?? false);
   const link = useOpenExternal();
   // Said beside the button that was pressed, not at the end of the page.
@@ -73,8 +71,7 @@ export function AboutSection() {
     download !== null && download.candidate === isCandidate ? failedOf(download.url) : null;
 
   const get = async () => {
-    const page = isCandidate ? CANDIDATE_URL : RELEASES_URL;
-    const url = await downloadAddress(isCandidate).catch(() => page);
+    const url = await updateAddress(isCandidate);
     setDownload({ url, candidate: isCandidate });
     await link.open(url);
   };
@@ -85,20 +82,11 @@ export function AboutSection() {
     if (useUpdate.getState().status === null) void useUpdate.getState().load();
   }, []);
 
-  // Sent here by the update notice, whose button is gone by now: the
-  // card's heading takes the focus it held.
-  useEffect(() => {
-    if (!arriving) return;
-    heading.current?.focus();
-    useUpdate.getState().setArriving(false);
-  }, [arriving]);
-
   return (
     <>
       <SectionCard
         icon={<Info size={20} strokeWidth={1.5} />}
         title="About"
-        headingRef={heading}
       >
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-ui text-sm text-text">
           Gerfaut {APP_VERSION}
@@ -158,6 +146,21 @@ export function AboutSection() {
             )}
           </SettingRow>
           <SettingRow
+            title="Notify me about new versions"
+            hint="Once for each version, while Gerfaut is open behind other windows."
+          >
+            {notify === null || auto === null ? (
+              <span aria-hidden className="block h-6 w-11" />
+            ) : (
+              <Toggle
+                checked={auto && notify}
+                disabled={!auto}
+                onChange={(on) => useUpdate.getState().setNotify(on)}
+                label="Notify me about new versions"
+              />
+            )}
+          </SettingRow>
+          <SettingRow
             title="Include release candidates"
             hint="Also offers test versions, published before a release. They can have bugs."
           >
@@ -195,7 +198,7 @@ export function AboutSection() {
               check.mutate(undefined, {
                 onSuccess: (status) => {
                   // The core counts the release found here as seen:
-                  // the notice has nothing left to announce.
+                  // the window has nothing left to announce.
                   useUpdate.getState().record(status);
                   setResult("current");
                 },

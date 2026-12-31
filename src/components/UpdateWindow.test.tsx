@@ -1,13 +1,14 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UpdateStatus } from "../lib/ipc";
 import { useLock } from "../state/lock";
 import { useUi } from "../state/store";
-import { CANDIDATE_URL, RELEASES_URL, useUpdate } from "../state/update";
+import { CANDIDATE_URL, RELEASES_URL, useUpdate, VERIFY_URL } from "../state/update";
 import { renderApp, SETTINGS } from "../test/app";
 import { APP_VERSION } from "../views/settings/AboutSection";
+import { AFTER_THE_CLICK_MS } from "./UpdateWindow";
 
 const { openLink, downloadAddress } = vi.hoisted(() => ({
   openLink: vi.fn(),
@@ -23,6 +24,7 @@ const CANDIDATE_DEB = "https://gerfaut-wallet.com/get/candidate/desktop/linux-de
     Which release is newer, when a check is due and what was closed are
     the core's to decide, and tested there: this one only does what the
     test tells it, so that the screens can be held to what it says. */
+type User = ReturnType<typeof userEvent.setup>;
 type Finding = string | null | "offline" | "no-tor";
 
 interface Core {
@@ -37,8 +39,13 @@ interface Core {
   available: string | null;
   /** The release candidate known, newer than that release. */
   candidate: string | null;
-  /** The release the notice was closed on. */
+  /** What is new in the version offered, signed. */
+  notes: string[];
+  /** The release the window was closed on. */
   dismissed: string | null;
+  notify: boolean;
+  /** The version said last in a system notification. */
+  notified: string | null;
   torUnavailable: boolean;
   /** How many sessions the window opened, counted as they are asked:
       one asked behind the lock counts too, refused or not. */
@@ -54,20 +61,26 @@ interface Core {
 function statusOf(core: Core): UpdateStatus {
   const isCandidate = core.candidates && core.candidate !== null;
   const available = isCandidate ? core.candidate : core.available;
+  const announce = core.automatic && available !== core.dismissed ? available : null;
   return {
     automatic: core.automatic,
     candidates: core.candidates,
-    announce: available !== core.dismissed ? available : null,
+    announce,
     available,
     is_candidate: isCandidate,
+    notes: available === null ? [] : core.notes,
+    notify: core.notify,
+    notice: core.notify && announce !== core.notified ? announce : null,
     tor_unavailable: core.torUnavailable,
   };
 }
 
+const NOTES = ["Tapsigner and Satscard are recognized", "Faster first sync over Electrum"];
+
 const LOCKED = { kind: "locked", message: "Gerfaut is locked." };
 const SILENT = { kind: "internal", message: "no answer" };
 
-/** A vault with no wallet, which is all the notice needs, and a core
+/** A vault with no wallet, which is all the window needs, and a core
     that answers about releases as `options` say. */
 function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
   const { lock, ...rest } = options;
@@ -78,7 +91,10 @@ function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
     candidates: false,
     available: null,
     candidate: null,
+    notes: NOTES,
     dismissed: null,
+    notify: true,
+    notified: null,
     torUnavailable: false,
     sessions: 0,
     checks: 0,
@@ -147,6 +163,14 @@ function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
         if (core.locked) return Promise.reject(LOCKED);
         core.candidates = Boolean(payload.candidates);
         return undefined;
+      case "set_update_notify":
+        if (core.locked) return Promise.reject(LOCKED);
+        core.notify = Boolean(payload.notify);
+        return undefined;
+      case "notify_update":
+        if (core.locked) return Promise.reject(LOCKED);
+        core.notified = statusOf(core).notice ?? core.notified;
+        return undefined;
       default:
         throw new Error(`unexpected command ${cmd}`);
     }
@@ -154,8 +178,29 @@ function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
   return core;
 }
 
-const notice = () => screen.queryByRole("region", { name: "Update available" });
-const findNotice = () => screen.findByRole("region", { name: "Update available" });
+const NAME = /^Gerfaut .* is available$/;
+const offer = () => screen.queryByRole("dialog", { name: NAME });
+const findOffer = () => screen.findByRole("dialog", { name: NAME });
+
+/** The window opened on the Overview, closed to get to the rest. */
+async function later(user: User) {
+  await user.click(within(await findOffer()).getByRole("button", { name: "Later" }));
+  await waitFor(() => expect(offer()).not.toBeInTheDocument());
+}
+
+/** An hour later: the check is due, and finds `version`. */
+async function checkFinds(core: Core, version: string) {
+  core.finds = version;
+  core.due = true;
+  await act(() => useUpdate.getState().session());
+}
+
+/** The person comes back to the window from another one, long enough for
+    a version to have opened, had one been known. */
+async function comeBack() {
+  fireEvent.focus(window);
+  await act(() => new Promise((resolve) => setTimeout(resolve, AFTER_THE_CLICK_MS + 20)));
+}
 
 /** The app is up and its session has been answered. */
 async function settled(core: Core, sessions = 1) {
@@ -167,7 +212,7 @@ async function settled(core: Core, sessions = 1) {
 function reset() {
   useLock.setState({ lock: null, locked: false, seen: false });
   useUi.setState({ view: "home", settingsSection: "general", toast: null });
-  useUpdate.setState({ status: null, arriving: false, checking: false });
+  useUpdate.setState({ status: null, offer: null, checking: false });
 }
 
 beforeEach(() => {
@@ -178,139 +223,221 @@ beforeEach(() => {
 });
 afterEach(reset);
 
-describe("the update notice", () => {
-  it("says that a newer version exists, without taking the focus", async () => {
-    const core = mockCore({ finds: "0.2.0" });
+describe("the window of a new version", () => {
+  it("says what is new, with the focus on Later", async () => {
+    const core = mockCore({ due: false, available: "0.2.0" });
     renderApp();
 
-    const region = await findNotice();
-    expect(within(region).getByRole("status")).toHaveTextContent(
-      `Gerfaut 0.2.0 is availableYou are running ${APP_VERSION}.`,
+    const dialog = await findOffer();
+    expect(dialog).toHaveAccessibleName("Gerfaut 0.2.0 is available");
+    const list = within(dialog).getByRole("list", { name: "New in this version" });
+    expect(within(list).getAllByRole("listitem").map((item) => item.lastChild?.textContent)).toEqual(
+      NOTES,
     );
-    expect(within(region).getByRole("button", { name: "See the update" })).toBeInTheDocument();
-    expect(within(region).getByRole("button", { name: "Later" })).toBeInTheDocument();
-    // Information, not a dialog: nothing is modal and the focus stays
-    // where it was.
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(region.contains(document.activeElement)).toBe(false);
-    expect(core.sessions).toBe(1);
-    expect(core.checks).toBe(1);
+    // An Enter typed too fast downloads nothing.
+    expect(within(dialog).getByRole("button", { name: "Later" })).toHaveFocus();
+    expect(within(dialog).queryByText(/Release candidate/)).not.toBeInTheDocument();
+    await waitFor(() => expect(core.sessions).toBe(1));
+    expect(core.checks).toBe(0);
   });
 
-  it("sits in the layout above the page, so it can never cover an amount", async () => {
-    const core = mockCore({ finds: "0.2.0" });
+  it("gives the number alone when no list can be trusted", async () => {
+    mockCore({ due: false, available: "0.2.0", notes: [] });
+    renderApp();
+
+    const dialog = await findOffer();
+    expect(dialog).toHaveTextContent(`You are running ${APP_VERSION}.`);
+    expect(within(dialog).queryByRole("list")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("New in this version")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Download" })).toBeInTheDocument();
+  });
+
+  it("shows a line as the text it is, whatever it holds", async () => {
+    const line = '<a href="https://evil.example">Update</a> **now**';
+    mockCore({ due: false, available: "0.2.0", notes: [line] });
+    renderApp();
+
+    const dialog = await findOffer();
+    expect(within(dialog).getByText(line)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("lets a version found by the check wait for the next visit", async () => {
+    const core = mockCore({ finds: null });
     renderApp();
     await settled(core);
+    await checkFinds(core, "0.2.0");
+    // Known by now, and not thrown over a click on its way.
+    expect(useUpdate.getState().status?.announce).toBe("0.2.0");
+    expect(offer()).not.toBeInTheDocument();
 
-    const region = await findNotice();
-    // Part of the canvas, not a layer over it: no fixed or absolute
-    // box, and the page comes after it inside the same column.
-    expect(region.className).not.toMatch(/\b(fixed|absolute|sticky)\b/);
-    const main = screen.getByRole("main");
-    expect(main).toContainElement(region);
-    const page = screen.getByText("No wallets watched yet");
-    expect(region.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(region).not.toContainElement(page);
+    await comeBack();
+    expect(await findOffer()).toBeInTheDocument();
   });
 
-  it("closes on Later, has the core close that version, and stays closed the next time", async () => {
-    const core = mockCore({ finds: "0.2.0" });
+  it("is not closed by the click that brings the window back", async () => {
+    const core = mockCore({ finds: null });
+    renderApp();
+    const user = userEvent.setup();
+    await settled(core);
+    await checkFinds(core, "0.2.0");
+
+    // The focus first, then the click itself, as every system sends them.
+    fireEvent.focus(window);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    await user.click(screen.getByText("No wallets watched yet"));
+
+    expect(await findOffer()).toBeInTheDocument();
+    expect(core.dismissed).toBeNull();
+  });
+
+  it.each([
+    ["Later", (user: User) => user.click(screen.getByRole("button", { name: "Later" }))],
+    ["the cross", (user: User) => user.click(screen.getByRole("button", { name: "Close" }))],
+    ["Escape", (user: User) => user.keyboard("{Escape}")],
+  ])("closes for that version with %s, and stays closed the next time", async (_, close) => {
+    const core = mockCore({ due: false, available: "0.2.0" });
     const first = renderApp();
     const user = userEvent.setup();
-    await user.click(within(await findNotice()).getByRole("button", { name: "Later" }));
+    await findOffer();
+    await close(user);
 
-    expect(notice()).not.toBeInTheDocument();
+    await waitFor(() => expect(offer()).not.toBeInTheDocument());
     await waitFor(() => expect(core.dismissed).toBe("0.2.0"));
+    expect(openLink).not.toHaveBeenCalled();
+    await comeBack();
+    expect(offer()).not.toBeInTheDocument();
 
     // The next launch, from what the core kept.
     first.unmount();
     reset();
     renderApp();
     await settled(core, 2);
+    await comeBack();
     expect(useUpdate.getState().status?.available).toBe("0.2.0");
-    expect(notice()).not.toBeInTheDocument();
-    expect(core.checks).toBe(1);
+    expect(offer()).not.toBeInTheDocument();
+
+    // The version after it opens it again.
+    core.available = "0.3.0";
+    await act(() => useUpdate.getState().load());
+    await comeBack();
+    expect(await findOffer()).toHaveAccessibleName("Gerfaut 0.3.0 is available");
   });
 
-  it("shows a release the core already announces before any check is answered", async () => {
-    const core = mockCore({ finds: "offline", due: false, available: "0.2.0" });
-    renderApp();
-
-    expect(await findNotice()).toHaveTextContent("Gerfaut 0.2.0 is available");
-    await settled(core);
-    expect(core.checks).toBe(0);
-  });
-
-  it("closes on Escape while the keyboard is nowhere in particular", async () => {
-    const core = mockCore({ finds: "0.2.0" });
+  it("downloads the file this app names, then closes", async () => {
+    const core = mockCore({ due: false, available: "0.2.0" });
     renderApp();
     const user = userEvent.setup();
-    await findNotice();
-    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    await user.click(within(await findOffer()).getByRole("button", { name: "Download" }));
 
-    await user.keyboard("{Escape}");
-
-    expect(notice()).not.toBeInTheDocument();
-    await waitFor(() => expect(core.dismissed).toBe("0.2.0"));
-  });
-
-  it("leaves Escape to whatever else holds the focus", async () => {
-    mockCore({ finds: "0.2.0" });
-    renderApp();
-    const user = userEvent.setup();
-    await findNotice();
-
-    screen.getByRole("button", { name: "Settings" }).focus();
-    await user.keyboard("{Escape}");
-    expect(notice()).toBeInTheDocument();
-
-    // From the notice itself, reached with the keyboard, it closes.
-    within(notice()!).getByRole("button", { name: "Later" }).focus();
-    await user.keyboard("{Escape}");
-    expect(notice()).not.toBeInTheDocument();
-  });
-
-  it("opens Settings on About, where the download is, and nowhere the network named", async () => {
-    const core = mockCore({ finds: "0.2.0" });
-    renderApp();
-    const user = userEvent.setup();
-    await user.click(within(await findNotice()).getByRole("button", { name: "See the update" }));
-
-    const heading = await screen.findByRole("heading", { name: "About" });
-    expect(heading).toHaveFocus();
-    expect(notice()).not.toBeInTheDocument();
-    expect(screen.getByText("Gerfaut 0.2.0 is available.")).toBeInTheDocument();
-    await waitFor(() => expect(core.dismissed).toBe("0.2.0"));
-
-    await user.click(screen.getByRole("button", { name: "Get 0.2.0" }));
+    await waitFor(() => expect(offer()).not.toBeInTheDocument());
     expect(openLink.mock.calls).toEqual([[DEB]]);
+    expect(core.dismissed).toBe("0.2.0");
+  });
 
-    // Back on another page, the notice has been answered for good.
-    await user.click(screen.getByRole("button", { name: "General" }));
-    expect(notice()).not.toBeInTheDocument();
+  it.each([[NOTES], [[]]])("says how to check the file, and stays unanswered", async (notes) => {
+    const core = mockCore({ due: false, available: "0.2.0", notes });
+    renderApp();
+    const user = userEvent.setup();
+    const dialog = await findOffer();
+    await user.click(within(dialog).getByRole("button", { name: "Verify your download" }));
+
+    expect(openLink.mock.calls).toEqual([[VERIFY_URL]]);
+    expect(offer()).toBeInTheDocument();
+    expect(core.dismissed).toBeNull();
+    // Download goes on as before.
+    await user.click(within(dialog).getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(core.dismissed).toBe("0.2.0"));
+  });
+
+  it("is not closed by the click that comes back from the browser", async () => {
+    const core = mockCore({ due: false, available: "0.2.0" });
+    renderApp();
+    const user = userEvent.setup();
+    await findOffer();
+    const beside = () =>
+      user.click(document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')!);
+
+    fireEvent.focus(window);
+    await beside();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(offer()).toBeInTheDocument();
+    expect(core.dismissed).toBeNull();
+
+    // A later one beside it is an answer.
+    await act(() => new Promise((resolve) => setTimeout(resolve, AFTER_THE_CLICK_MS + 20)));
+    await beside();
+    await waitFor(() => expect(offer()).not.toBeInTheDocument());
+    expect(core.dismissed).toBe("0.2.0");
+  });
+
+  it("stays, with the address to copy, when nothing opened it", async () => {
+    const core = mockCore({ due: false, available: "0.2.0" });
+    openLink.mockRejectedValue({ kind: "link", message: "no browser" });
+    renderApp();
+    const user = userEvent.setup();
+    const dialog = await findOffer();
+    await user.click(within(dialog).getByRole("button", { name: "Download" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(DEB);
+    expect(offer()).toBeInTheDocument();
+    expect(core.dismissed).toBeNull();
+  });
+
+  it("opens on the Overview only, and over nothing else", async () => {
+    const core = mockCore({ finds: null });
+    renderApp();
+    const user = userEvent.setup();
+    await settled(core);
+
+    // On another page, coming back to the window opens nothing.
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await checkFinds(core, "0.2.0");
+    await comeBack();
+    expect(offer()).not.toBeInTheDocument();
+
+    // On the Overview, not over what is open there.
+    act(() => useUi.getState().setAddWalletOpen(true));
+    act(() => useUi.getState().setView("home"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await comeBack();
+    expect(offer()).not.toBeInTheDocument();
+
+    act(() => useUi.getState().setAddWalletOpen(false));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await comeBack();
+    expect(await findOffer()).toBeInTheDocument();
   });
 
   it("asks nothing and shows nothing while the app is locked, then both once it opens", async () => {
-    const core = mockCore({ finds: "0.2.0", lock: true, locked: true });
+    const core = mockCore({ available: "0.2.0", lock: true, locked: true });
     renderApp();
     const user = userEvent.setup();
 
     expect(await screen.findByText("Locked")).toBeInTheDocument();
+    await comeBack();
     // Long enough for a session to have opened, had one been started.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(core.sessions).toBe(0);
-    expect(notice()).not.toBeInTheDocument();
+    expect(core.notified).toBeNull();
+    expect(offer()).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText("PIN"), "1234");
     await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(await findOffer()).toBeInTheDocument();
+    await waitFor(() => expect(core.sessions).toBe(1));
 
-    expect(await findNotice()).toHaveTextContent("Gerfaut 0.2.0 is available");
-    expect(core.sessions).toBe(1);
-
-    // The curtain again: the notice goes with the rest of the shell.
+    // The curtain again: the window goes with the rest of the shell,
+    // unanswered, and what is new is not left on the lock screen.
     act(() => useLock.getState().lockNow());
     expect(await screen.findByText("Locked")).toBeInTheDocument();
-    expect(notice()).not.toBeInTheDocument();
+    expect(offer()).not.toBeInTheDocument();
+    expect(screen.queryByText(NOTES[0]!)).not.toBeInTheDocument();
+    expect(core.dismissed).toBeNull();
+
+    await user.type(screen.getByLabelText("PIN"), "1234");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(await findOffer()).toBeInTheDocument();
   });
 
   it("says so quietly when Tor is needed and cannot be had", async () => {
@@ -319,7 +446,7 @@ describe("the update notice", () => {
     const user = userEvent.setup();
     await settled(core);
 
-    expect(notice()).not.toBeInTheDocument();
+    expect(offer()).not.toBeInTheDocument();
     expect(core.checks).toBe(0);
 
     await user.click(screen.getByRole("button", { name: "Settings" }));
@@ -338,10 +465,65 @@ describe("the update notice", () => {
   });
 });
 
+describe("the system notification", () => {
+  const focused = vi.spyOn(document, "hasFocus");
+  afterEach(() => focused.mockReset());
+
+  it("goes out once for a version found while Gerfaut is behind", async () => {
+    focused.mockReturnValue(false);
+    const core = mockCore({ finds: "0.2.0" });
+    renderApp();
+    await settled(core);
+    await waitFor(() => expect(core.notified).toBe("0.2.0"));
+
+    // Said once: the hour after brings nothing.
+    core.notified = "said";
+    core.notify = false;
+    await act(() => useUpdate.getState().session());
+    expect(core.notified).toBe("said");
+
+    // Coming back, which is what a click on it does, opens the window.
+    await comeBack();
+    expect(await findOffer()).toBeInTheDocument();
+  });
+
+  it("stays out while Gerfaut is the window in front", async () => {
+    focused.mockReturnValue(true);
+    const core = mockCore({ finds: "0.2.0" });
+    renderApp();
+    await settled(core);
+    expect(core.notified).toBeNull();
+  });
+
+  it("is turned off in About, and off with the check itself", async () => {
+    focused.mockReturnValue(false);
+    const core = mockCore({ finds: null });
+    renderApp();
+    const user = userEvent.setup();
+    await settled(core);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "About" }));
+    const toggle = await screen.findByRole("switch", { name: "Notify me about new versions" });
+    expect(toggle).toBeChecked();
+
+    await user.click(toggle);
+    await waitFor(() => expect(core.notify).toBe(false));
+    expect(toggle).not.toBeChecked();
+    await checkFinds(core, "0.2.0");
+    expect(core.notified).toBeNull();
+
+    await user.click(toggle);
+    await waitFor(() => expect(core.notify).toBe(true));
+    await user.click(screen.getByRole("switch", { name: "Check for updates automatically" }));
+    expect(toggle).toBeDisabled();
+    expect(toggle).not.toBeChecked();
+  });
+});
+
 describe("release candidates", () => {
   const candidates = () => screen.findByRole("switch", { name: "Include release candidates" });
 
-  async function openAbout(user: ReturnType<typeof userEvent.setup>) {
+  async function openAbout(user: User) {
     await user.click(await screen.findByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "About" }));
   }
@@ -351,7 +533,7 @@ describe("release candidates", () => {
     renderApp();
     const user = userEvent.setup();
     await settled(core);
-    expect(notice()).not.toBeInTheDocument();
+    expect(offer()).not.toBeInTheDocument();
 
     await openAbout(user);
     expect(await candidates()).not.toBeChecked();
@@ -372,14 +554,12 @@ describe("release candidates", () => {
     renderApp();
     const user = userEvent.setup();
 
-    const region = await findNotice();
-    expect(within(region).getByRole("status")).toHaveTextContent(
-      `Gerfaut 0.2.0-rc.1 is availableRelease candidate, for testing. You are running ${APP_VERSION}.`,
-    );
-    await user.click(within(region).getByRole("button", { name: "See the update" }));
-    await user.click(await screen.findByRole("button", { name: "Get 0.2.0-rc.1" }));
+    const dialog = await findOffer();
+    expect(dialog).toHaveAccessibleName("Gerfaut 0.2.0-rc.1 is available");
+    expect(within(dialog).getByText("Release candidate, for testing.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(core.dismissed).toBe("0.2.0-rc.1"));
     expect(openLink.mock.calls).toEqual([[CANDIDATE_DEB]]);
-    expect(core.dismissed).toBe("0.2.0-rc.1");
   });
 
   it("leave the screen when they are turned off, and the release takes their place", async () => {
@@ -391,6 +571,7 @@ describe("release candidates", () => {
     });
     renderApp();
     const user = userEvent.setup();
+    await later(user);
     await openAbout(user);
     expect(await screen.findByRole("button", { name: "Get 0.3.0-rc.1" })).toBeInTheDocument();
 
@@ -400,12 +581,14 @@ describe("release candidates", () => {
     expect(screen.queryByText(/Release candidate, for testing/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "General" }));
-    expect(await findNotice()).toHaveTextContent("Gerfaut 0.2.0 is available");
+    expect(offer()).not.toBeInTheDocument();
+    act(() => useUi.getState().setView("home"));
+    expect(await findOffer()).toHaveAccessibleName("Gerfaut 0.2.0 is available");
   });
 });
 
 describe("the About card", () => {
-  async function openAbout(user: ReturnType<typeof userEvent.setup>) {
+  async function openAbout(user: User) {
     await user.click(await screen.findByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "About" }));
     return screen.findByRole("switch", { name: "Check for updates automatically" });
@@ -416,6 +599,7 @@ describe("the About card", () => {
     openLink.mockRejectedValue({ kind: "link", message: "no browser" });
     renderApp();
     const user = userEvent.setup();
+    await later(user);
     await openAbout(user);
 
     await user.click(await screen.findByRole("button", { name: "Get 0.3.0" }));
@@ -427,6 +611,7 @@ describe("the About card", () => {
     openLink.mockRejectedValue({ kind: "link", message: "no browser" });
     renderApp();
     const user = userEvent.setup();
+    await later(user);
     await openAbout(user);
     await user.click(await screen.findByRole("button", { name: "Get 0.3.0-rc.1" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(CANDIDATE_DEB);
@@ -444,6 +629,7 @@ describe("the About card", () => {
     downloadAddress.mockRejectedValue(new Error("no answer"));
     renderApp();
     const user = userEvent.setup();
+    await later(user);
     await openAbout(user);
 
     await user.click(await screen.findByRole("button", { name: button }));
@@ -495,7 +681,7 @@ describe("the About card", () => {
     expect(toggle).not.toBeChecked();
   });
 
-  it("answers a check asked by hand, and the notice stays quiet about it", async () => {
+  it("answers a check asked by hand, and the window stays closed about it", async () => {
     const core = mockCore({ finds: "0.2.0", automatic: false });
     renderApp();
     const user = userEvent.setup();
@@ -507,7 +693,7 @@ describe("the About card", () => {
     expect(core.checks).toBe(1);
 
     await user.click(screen.getByRole("button", { name: "General" }));
-    expect(notice()).not.toBeInTheDocument();
+    expect(offer()).not.toBeInTheDocument();
   });
 
   it("says so when there is nothing newer, or no answer", async () => {

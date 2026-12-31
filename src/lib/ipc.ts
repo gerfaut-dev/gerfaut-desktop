@@ -1232,12 +1232,19 @@ export interface UpdateStatus {
   automatic: boolean;
   /** Release candidates are offered too. */
   candidates: boolean;
-  /** The release the notice announces; null when it has nothing to say. */
+  /** The version the window announces; null when it has nothing to say. */
   announce: string | null;
   /** The newer release known, closed or not: what About offers. */
   available: string | null;
   /** The version offered is a release candidate. */
   is_candidate: boolean;
+  /** What is new in `available`, a short line each: plain text, whose
+      signature the core checked. Empty when there is none to trust. */
+  notes: string[];
+  /** The system notification of a new version is on. */
+  notify: boolean;
+  /** The version to say in a system notification now, once. */
+  notice: string | null;
   /** The last check that was to go out did not: Tor is needed and could
       not be had. */
   tor_unavailable: boolean;
@@ -1614,6 +1621,9 @@ export const ipc = {
   /** Asks the site nothing. */
   setUpdateCandidates: (candidates: boolean) =>
     invoke<void>("set_update_candidates", { candidates }),
+  setUpdateNotify: (notify: boolean) => invoke<void>("set_update_notify", { notify }),
+  /** Posts the notification of the version the core has to say, if any. */
+  notifyUpdate: () => invoke<void>("notify_update"),
   liveStatus: () => invoke<LiveStatus>("live_status"),
   liveLimits: () => invoke<WatchLimitsChoice>("live_limits"),
   sendTestNotification: () => invoke<void>("send_test_notification"),
