@@ -914,7 +914,7 @@ describe("policy page", () => {
     expect(details.open).toBe(false);
     expect(screen.getByText(SINGLE_KEY_POLICY.descriptor)).toBeInTheDocument();
     expect(screen.getByText("pk(Key A)")).toBeInTheDocument();
-    expect(screen.queryByText(/device's clock/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/opens once a block passes it/)).not.toBeInTheDocument();
   });
 
   it("reads a Liana-style wallet as two paths, the primary first", async () => {
@@ -957,8 +957,8 @@ describe("policy page", () => {
     expect(bar).toHaveAttribute("aria-valuetext", "19% of the wait is over");
     expect(within(recovery).getByText("≈ 295 days left")).toBeInTheDocument();
     expect(within(recovery).getByText(/^42.480 blocks$/)).toBeInTheDocument();
-    // Block locks need no clock caveat.
-    expect(screen.queryByText(/device's clock/)).not.toBeInTheDocument();
+    // Block locks need no such caveat.
+    expect(screen.queryByText(/opens once a block passes it/)).not.toBeInTheDocument();
   });
 
   it("draws in amber a lock the core calls near", async () => {
@@ -987,7 +987,7 @@ describe("policy page", () => {
     expect(far.querySelector("[data-glyph='clock']")).not.toBe(null);
   });
 
-  it("says the clock decides a time lock, and what it has left", async () => {
+  it("says a block opens a time lock, and what it has left", async () => {
     walletIpc({ wallet_policy: () => timeLocked(10 * 86_400, "pending") });
     renderApp();
     const user = userEvent.setup();
@@ -997,8 +997,8 @@ describe("policy page", () => {
     ).toBeInTheDocument();
     // The lock line dates the lock and says what is left, as a height lock does.
     expect(screen.getByText(/^After \w{3} \d{2}, \d{4} ≈ in 10 days$/)).toBeInTheDocument();
-    // A lock the clock decides gets the caveat, once.
-    expect(screen.getAllByText(/device's clock/)).toHaveLength(1);
+    // A lock set in time gets the caveat, once.
+    expect(screen.getAllByText(/opens once a block passes it/)).toHaveLength(1);
   });
 
   it("says the wallet never synced rather than counting from block zero", async () => {

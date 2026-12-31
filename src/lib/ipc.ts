@@ -508,8 +508,9 @@ export interface PolicySnapshot {
   tip_height: number | null;
   /** When the snapshot was computed, unix seconds. */
   computed_at: number;
-  /** Time locks are judged against the device clock, which the chain's
-      median time trails by up to a couple of hours. */
+  /** The time left on a time lock runs down with the device clock; only
+      the last block read opens it. The chain's median time, which the
+      network judges by, trails that block by an hour or so. */
   time_basis: "wall_clock";
   /** Number of coins the relative locks were counted over. */
   coins: number;
