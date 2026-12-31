@@ -254,7 +254,7 @@ describe("the Policy page of a wallet the core read", () => {
       "Key B 5c1bd648",
       "After Mar 17, 2030 ≈ in 4 years 9 months",
       "Unlocks around [date]",
-      "Time locks compare against this device's clock; the chain can lag by up to two hours.",
+      "A lock set in time opens once a block passes it. The network can take an hour or two more to accept a spend.",
       "Keys",
       "Key A 3442193e xpub661M…GMcet8",
       "Key B 5c1bd648 xpub68Gm…vgGDnw",

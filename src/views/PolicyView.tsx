@@ -215,8 +215,8 @@ function Body({
       )}
       {hasTimeBasedLocks(snapshot) && (
         <p className="font-ui text-xs text-muted">
-          Time locks compare against this device&apos;s clock; the chain can lag by up to two
-          hours.
+          A lock set in time opens once a block passes it. The network can take an hour or two
+          more to accept a spend.
         </p>
       )}
       <KeysSection keys={snapshot.keys} />

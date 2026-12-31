@@ -245,8 +245,8 @@ export function capitalize(text: string): string {
 
 // --- timelocks ------------------------------------------------------------
 
-/** Whether a lock is judged by time rather than by blocks, and so
-    against a clock the chain trails. */
+/** Whether a lock is set in time, a date or a wait in seconds: the time
+    of a block opens it, not a height. */
 export function isTimeBased(timelock: Timelock): boolean {
   const kind = timelock.lock.lock.kind;
   return kind === "time" || kind === "seconds";
