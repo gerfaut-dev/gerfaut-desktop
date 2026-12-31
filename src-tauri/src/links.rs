@@ -2,8 +2,9 @@
 //!
 //! The window names the page and this side opens it, or refuses: it
 //! opens the explorer page of a transaction, the download page, the
-//! page of the release candidate, the issues page and the privacy
-//! policy, and no other address, whatever a page gone wrong asks for.
+//! files of a release, the page of the release candidate, the issues
+//! page and the privacy policy, and no other address, whatever a page
+//! gone wrong asks for.
 //! The address reaches the opener as one argument, never through a
 //! shell.
 //!
@@ -20,13 +21,15 @@
 //! system's plugins into it instead of the system's registry. Only the
 //! child is cleaned: the app keeps the libraries it was bundled with.
 
+use tauri::utils::config::BundleType;
+
 use crate::{CommandError, CommandResult};
 
-/// The download page of the site: the update notice and Settings ›
-/// About send there.
+/// The download page of the site: Settings › About sends there when
+/// nothing says which file this computer takes.
 const RELEASES: &str = "https://gerfaut-wallet.com/download";
-/// Where a release candidate is downloaded, behind the same button: the
-/// site sends it on to the one being tested, or to the download page.
+/// The same for a release candidate: the site leads to the files of the
+/// one being tested, or to the download page.
 const CANDIDATE: &str = "https://gerfaut-wallet.com/candidate/desktop";
 /// Where a problem with the desktop app is reported, behind "Report a
 /// problem": the site sends it on to the issues of this repository.
@@ -41,6 +44,105 @@ const EXPLORER_TX: [&str; 3] = [
     "https://mempool.space/testnet4/tx/",
 ];
 
+/// A kind of file the releases hold for a computer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Package {
+    AppImage,
+    Deb,
+    Rpm,
+    MacOs,
+    Windows,
+}
+
+impl Package {
+    const ALL: [Self; 5] = [
+        Self::AppImage,
+        Self::Deb,
+        Self::Rpm,
+        Self::MacOs,
+        Self::Windows,
+    ];
+
+    /// Where the site has this file, in the latest release or in the
+    /// release candidate. An installed app keeps these addresses: the
+    /// site sends each one on to the file of the version it offers, or
+    /// to the download page when that version has none.
+    const fn address(self, candidate: bool) -> &'static str {
+        match (self, candidate) {
+            (Self::AppImage, false) => "https://gerfaut-wallet.com/get/desktop/linux-appimage",
+            (Self::Deb, false) => "https://gerfaut-wallet.com/get/desktop/linux-deb",
+            (Self::Rpm, false) => "https://gerfaut-wallet.com/get/desktop/linux-rpm",
+            (Self::MacOs, false) => "https://gerfaut-wallet.com/get/desktop/macos",
+            (Self::Windows, false) => "https://gerfaut-wallet.com/get/desktop/windows",
+            (Self::AppImage, true) => {
+                "https://gerfaut-wallet.com/get/candidate/desktop/linux-appimage"
+            }
+            (Self::Deb, true) => "https://gerfaut-wallet.com/get/candidate/desktop/linux-deb",
+            (Self::Rpm, true) => "https://gerfaut-wallet.com/get/candidate/desktop/linux-rpm",
+            (Self::MacOs, true) => "https://gerfaut-wallet.com/get/candidate/desktop/macos",
+            (Self::Windows, true) => "https://gerfaut-wallet.com/get/candidate/desktop/windows",
+        }
+    }
+
+    /// The file this app was installed from, or `None` when that is not
+    /// certain: a build of one's own, or a package another one was made
+    /// from, as distributions do with a `.deb`. The bundler writes the
+    /// kind into the executable, and the system confirms it: an AppImage
+    /// runs from its mount, `dpkg` lists the files of the package, and
+    /// an `.rpm` needs a system that keeps an RPM database. macOS has
+    /// one file for every Mac, so any build there gets it.
+    fn installed() -> Option<Self> {
+        #[cfg(target_os = "linux")]
+        let mounted = appimage::root().is_some();
+        #[cfg(not(target_os = "linux"))]
+        let mounted = false;
+        Self::of(
+            tauri::utils::platform::bundle_type()?,
+            cfg!(target_arch = "x86_64"),
+            mounted,
+            |path| std::path::Path::new(path).exists(),
+        )
+    }
+
+    /// [`Package::installed`], from what it reads. The file for macOS is
+    /// universal; the others are for x86-64 only.
+    fn of(
+        bundle: BundleType,
+        x86_64: bool,
+        mounted: bool,
+        exists: impl Fn(&str) -> bool,
+    ) -> Option<Self> {
+        match bundle {
+            BundleType::App => Some(Self::MacOs),
+            BundleType::Nsis if x86_64 => Some(Self::Windows),
+            BundleType::AppImage if x86_64 && mounted => Some(Self::AppImage),
+            BundleType::Deb if x86_64 && exists(DPKG_FILES) => Some(Self::Deb),
+            BundleType::Rpm if x86_64 && RPM_DATABASES.into_iter().any(exists) => Some(Self::Rpm),
+            _ => None,
+        }
+    }
+}
+
+/// The list `dpkg` keeps of the files of the installed package.
+const DPKG_FILES: &str = "/var/lib/dpkg/info/gerfaut.list";
+/// Where Fedora, openSUSE and older systems keep the RPM database.
+const RPM_DATABASES: [&str; 4] = [
+    "/usr/lib/sysimage/rpm/rpmdb.sqlite",
+    "/usr/lib/sysimage/rpm/Packages.db",
+    "/var/lib/rpm/rpmdb.sqlite",
+    "/var/lib/rpm/Packages",
+];
+
+/// Where the button of Settings › About gets a new version: the file
+/// for this computer, or the page when that is not certain.
+pub(crate) fn download(candidate: bool) -> &'static str {
+    match (Package::installed(), candidate) {
+        (Some(package), _) => package.address(candidate),
+        (None, true) => CANDIDATE,
+        (None, false) => RELEASES,
+    }
+}
+
 /// Whether `url` is one of the pages Gerfaut links to, written exactly
 /// as the app writes it.
 pub(crate) fn allowed(url: &str) -> bool {
@@ -48,6 +150,9 @@ pub(crate) fn allowed(url: &str) -> bool {
         || url == CANDIDATE
         || url == ISSUES
         || url == PRIVACY
+        || Package::ALL
+            .iter()
+            .any(|package| url == package.address(false) || url == package.address(true))
         || EXPLORER_TX
             .iter()
             .any(|page| url.strip_prefix(page).is_some_and(is_txid))
@@ -230,9 +335,74 @@ mod tests {
             CANDIDATE.to_owned(),
             ISSUES.to_owned(),
             PRIVACY.to_owned(),
+            "https://gerfaut-wallet.com/get/desktop/linux-appimage".to_owned(),
+            "https://gerfaut-wallet.com/get/desktop/linux-deb".to_owned(),
+            "https://gerfaut-wallet.com/get/desktop/linux-rpm".to_owned(),
+            "https://gerfaut-wallet.com/get/desktop/macos".to_owned(),
+            "https://gerfaut-wallet.com/get/desktop/windows".to_owned(),
+            "https://gerfaut-wallet.com/get/candidate/desktop/linux-appimage".to_owned(),
+            "https://gerfaut-wallet.com/get/candidate/desktop/linux-deb".to_owned(),
+            "https://gerfaut-wallet.com/get/candidate/desktop/linux-rpm".to_owned(),
+            "https://gerfaut-wallet.com/get/candidate/desktop/macos".to_owned(),
+            "https://gerfaut-wallet.com/get/candidate/desktop/windows".to_owned(),
         ] {
             assert!(allowed(&url), "{url}");
         }
+    }
+
+    /// What the button downloads, by the kind the bundler wrote and what
+    /// the system confirms of it.
+    #[test]
+    fn the_file_is_the_one_the_app_was_installed_from() {
+        let of = |bundle, x86_64, mounted, files: &[&str]| {
+            Package::of(bundle, x86_64, mounted, |path| files.contains(&path))
+        };
+        let dpkg = "/var/lib/dpkg/info/gerfaut.list";
+        for (bundle, mounted, files, package) in [
+            (BundleType::App, false, &[][..], Some(Package::MacOs)),
+            (BundleType::Nsis, false, &[], Some(Package::Windows)),
+            (BundleType::AppImage, true, &[], Some(Package::AppImage)),
+            (BundleType::Deb, false, &[dpkg], Some(Package::Deb)),
+            (
+                BundleType::Rpm,
+                false,
+                &["/usr/lib/sysimage/rpm/rpmdb.sqlite"],
+                Some(Package::Rpm),
+            ),
+            (
+                BundleType::Rpm,
+                false,
+                &["/var/lib/rpm/Packages"],
+                Some(Package::Rpm),
+            ),
+            // Taken out of its package, or made into another one.
+            (BundleType::AppImage, false, &[], None),
+            (BundleType::Deb, false, &[], None),
+            (BundleType::Deb, false, &["/var/lib/rpm/rpmdb.sqlite"], None),
+            (BundleType::Rpm, false, &[dpkg], None),
+            // Kinds no release has.
+            (BundleType::Msi, false, &[], None),
+            (BundleType::Dmg, false, &[], None),
+        ] {
+            assert_eq!(
+                of(bundle.clone(), true, mounted, files),
+                package,
+                "{bundle:?}"
+            );
+        }
+        // Only the file for macOS runs on another processor.
+        assert_eq!(of(BundleType::App, false, false, &[]), Some(Package::MacOs));
+        assert_eq!(of(BundleType::Nsis, false, false, &[]), None);
+        assert_eq!(of(BundleType::AppImage, false, true, &[]), None);
+        assert_eq!(of(BundleType::Deb, false, false, &[dpkg]), None);
+    }
+
+    /// The tests run from no package: the pages, where one picks.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn an_uncertain_file_is_picked_on_the_page() {
+        assert_eq!(download(false), RELEASES);
+        assert_eq!(download(true), CANDIDATE);
     }
 
     #[test]
@@ -272,6 +442,18 @@ mod tests {
             "https://gerfaut-wallet.com/candidate/desktop#evil",
             "http://gerfaut-wallet.com/candidate/desktop",
             "https://gerfaut-wallet.com.evil.example/candidate/desktop",
+            "https://gerfaut-wallet.com/get",
+            "https://gerfaut-wallet.com/get/desktop",
+            "https://gerfaut-wallet.com/get/desktop/evil",
+            "https://gerfaut-wallet.com/get/desktop/linux-deb/",
+            "https://gerfaut-wallet.com/get/desktop/linux-deb/evil",
+            "https://gerfaut-wallet.com/get/desktop/linux-deb?evil",
+            "https://gerfaut-wallet.com/get/desktop/linux-deb#evil",
+            "https://gerfaut-wallet.com/get/android/arm64-v8a",
+            "https://gerfaut-wallet.com/get/candidate/desktop",
+            "http://gerfaut-wallet.com/get/desktop/linux-deb",
+            "https://gerfaut-wallet.com.evil.example/get/desktop/linux-deb",
+            "https://downloads.gerfaut-wallet.com/desktop/v0.2.0/Gerfaut_0.2.0_amd64.deb",
             "https://github.com/gerfaut-wallet/gerfaut-desktop/releases/tag/v0.2.0-rc.1",
             "https://github.com/gerfaut-dev/gerfaut-desktop/issues",
             "https://github.com/gerfaut-dev/gerfaut-desktop/issues/new",

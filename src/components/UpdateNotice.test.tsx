@@ -9,8 +9,15 @@ import { CANDIDATE_URL, RELEASES_URL, useUpdate } from "../state/update";
 import { renderApp, SETTINGS } from "../test/app";
 import { APP_VERSION } from "../views/settings/AboutSection";
 
-const { openLink } = vi.hoisted(() => ({ openLink: vi.fn() }));
-vi.mock("../lib/links", () => ({ openLink }));
+const { openLink, downloadAddress } = vi.hoisted(() => ({
+  openLink: vi.fn(),
+  downloadAddress: vi.fn<(candidate: boolean) => Promise<string>>(),
+}));
+vi.mock("../lib/links", () => ({ openLink, downloadAddress }));
+
+/** What the Rust side names on a computer that took the .deb. */
+const DEB = "https://gerfaut-wallet.com/get/desktop/linux-deb";
+const CANDIDATE_DEB = "https://gerfaut-wallet.com/get/candidate/desktop/linux-deb";
 
 /** What a check finds: a newer release, nothing newer, or no answer.
     Which release is newer, when a check is due and what was closed are
@@ -165,7 +172,9 @@ function reset() {
 
 beforeEach(() => {
   reset();
-  openLink.mockClear();
+  openLink.mockReset();
+  downloadAddress.mockReset();
+  downloadAddress.mockImplementation(async (candidate) => (candidate ? CANDIDATE_DEB : DEB));
 });
 afterEach(reset);
 
@@ -274,8 +283,7 @@ describe("the update notice", () => {
     await waitFor(() => expect(core.dismissed).toBe("0.2.0"));
 
     await user.click(screen.getByRole("button", { name: "Get 0.2.0" }));
-    expect(openLink).toHaveBeenCalledTimes(1);
-    expect(openLink).toHaveBeenCalledWith(RELEASES_URL);
+    expect(openLink.mock.calls).toEqual([[DEB]]);
 
     // Back on another page, the notice has been answered for good.
     await user.click(screen.getByRole("button", { name: "General" }));
@@ -370,7 +378,7 @@ describe("release candidates", () => {
     );
     await user.click(within(region).getByRole("button", { name: "See the update" }));
     await user.click(await screen.findByRole("button", { name: "Get 0.2.0-rc.1" }));
-    expect(openLink.mock.calls).toEqual([[CANDIDATE_URL]]);
+    expect(openLink.mock.calls).toEqual([[CANDIDATE_DEB]]);
     expect(core.dismissed).toBe("0.2.0-rc.1");
   });
 
@@ -388,7 +396,7 @@ describe("release candidates", () => {
 
     await user.click(await candidates());
     await user.click(await screen.findByRole("button", { name: "Get 0.2.0" }));
-    expect(openLink.mock.calls).toEqual([[RELEASES_URL]]);
+    expect(openLink.mock.calls).toEqual([[DEB]]);
     expect(screen.queryByText(/Release candidate, for testing/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "General" }));
@@ -402,6 +410,45 @@ describe("the About card", () => {
     await user.click(screen.getByRole("button", { name: "About" }));
     return screen.findByRole("switch", { name: "Check for updates automatically" });
   }
+
+  it("shows the address of the file when nothing opened it", async () => {
+    mockCore({ due: false, available: "0.3.0" });
+    openLink.mockRejectedValue({ kind: "link", message: "no browser" });
+    renderApp();
+    const user = userEvent.setup();
+    await openAbout(user);
+
+    await user.click(await screen.findByRole("button", { name: "Get 0.3.0" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(DEB);
+  });
+
+  it("does not leave the address of a candidate under a release", async () => {
+    mockCore({ due: false, candidates: true, candidate: "0.3.0-rc.1", available: "0.2.0" });
+    openLink.mockRejectedValue({ kind: "link", message: "no browser" });
+    renderApp();
+    const user = userEvent.setup();
+    await openAbout(user);
+    await user.click(await screen.findByRole("button", { name: "Get 0.3.0-rc.1" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CANDIDATE_DEB);
+
+    await user.click(screen.getByRole("switch", { name: "Include release candidates" }));
+    expect(await screen.findByRole("button", { name: "Get 0.2.0" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the download page", { available: "0.3.0" }, "Get 0.3.0", RELEASES_URL],
+    ["the page of the candidate", { candidates: true, candidate: "0.3.0-rc.1" }, "Get 0.3.0-rc.1", CANDIDATE_URL],
+  ])("opens %s when no file is named", async (_, known, button, page) => {
+    mockCore({ due: false, ...known });
+    downloadAddress.mockRejectedValue(new Error("no answer"));
+    renderApp();
+    const user = userEvent.setup();
+    await openAbout(user);
+
+    await user.click(await screen.findByRole("button", { name: button }));
+    await waitFor(() => expect(openLink.mock.calls).toEqual([[page]]));
+  });
 
   it("turns the automatic check off in the core, and on again with a session", async () => {
     const core = mockCore({ finds: "offline", due: false });

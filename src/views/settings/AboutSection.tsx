@@ -13,6 +13,7 @@ import { CardFoot } from "../../components/Strip";
 import { OpenFailure, useOpenExternal } from "../../components/ExternalLink";
 import { Pill } from "../../components/StatusPill";
 import { isKind } from "../../lib/ipc";
+import { downloadAddress } from "../../lib/links";
 import { useCheckUpdate } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { CANDIDATE, CANDIDATE_URL, RELEASES_URL, useUpdate } from "../../state/update";
@@ -43,8 +44,8 @@ export const PRIVACY_URL = "https://gerfaut-wallet.com/privacy";
     earlier press of the button, is offered as soon as the card opens:
     this is where the update notice sends people. Which release that is
     comes from the core. The download button opens an address this app
-    names itself, never one the network answered: the download page, or
-    for a release candidate the address that leads to it.
+    names itself, never one the network answered: the file of the kind it
+    was installed from, or the download page when that is not certain.
 
     The check takes the route the syncs take, so with a backend through
     Tor (an onion, or Automatic through Tor) it goes through Tor. When Tor cannot be had nothing is sent, and one
@@ -58,7 +59,6 @@ export function AboutSection() {
   const auto = useUpdate((state) => state.status?.automatic ?? null);
   const candidates = useUpdate((state) => state.status?.candidates ?? null);
   const isCandidate = useUpdate((state) => state.status?.is_candidate ?? false);
-  const downloadUrl = isCandidate ? CANDIDATE_URL : RELEASES_URL;
   const arriving = useUpdate((state) => state.arriving);
   const heading = useRef<HTMLHeadingElement>(null);
   const torUnavailable = useUpdate((state) => state.status?.tor_unavailable ?? false);
@@ -66,6 +66,18 @@ export function AboutSection() {
   // Said beside the button that was pressed, not at the end of the page.
   const failedOf = (url: string) => (link.failed === url ? url : null);
   const [diagnostics, setDiagnostics] = useState(false);
+  /** What the "Get" button opened last, and for which offer: the address
+      of a release candidate is not said under a release. */
+  const [download, setDownload] = useState<{ url: string; candidate: boolean } | null>(null);
+  const downloadFailed =
+    download !== null && download.candidate === isCandidate ? failedOf(download.url) : null;
+
+  const get = async () => {
+    const page = isCandidate ? CANDIDATE_URL : RELEASES_URL;
+    const url = await downloadAddress(isCandidate).catch(() => page);
+    setDownload({ url, candidate: isCandidate });
+    await link.open(url);
+  };
 
   // A status the window could not read at startup is asked again
   // here, where the switch needs it.
@@ -165,10 +177,10 @@ export function AboutSection() {
             Tor is not available, so the check was not sent.
           </p>
         )}
-        <OpenFailure url={failedOf(downloadUrl)} className="mt-4" />
+        <OpenFailure url={available ? downloadFailed : null} className="mt-4" />
         <CardFoot className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {available && (
-            <Button variant="primary" onClick={() => void link.open(downloadUrl)}>
+            <Button variant="primary" onClick={() => void get()}>
               Get {available}
             </Button>
           )}

@@ -144,9 +144,11 @@ export function NotificationsSection({
                 ? LIVE_NO_WALLET_LINE
                 : starting
                   ? "Connecting…"
-                  : notifyNewTx && status
-                    ? liveStatusLine(status)
-                    : "Off"}
+                  : !notifyNewTx
+                    ? "Off. Turn on New transactions to start it."
+                    : status
+                      ? liveStatusLine(status)
+                      : "Off"}
             </span>
           </p>
           {notifyNewTx && status?.state === "reconnecting" && status.detail && (

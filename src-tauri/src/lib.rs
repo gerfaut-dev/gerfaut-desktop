@@ -971,6 +971,15 @@ async fn open_link(url: String) -> CommandResult<()> {
     links::open(url).await
 }
 
+/// Where the browser gets a new version: the file this app was
+/// installed from, in the latest release or in the release candidate,
+/// or the page that lists them all. One of the addresses [`open_link`]
+/// opens, and the window shows it when nothing did.
+#[tauri::command]
+fn download_address(candidate: bool) -> &'static str {
+    links::download(candidate)
+}
+
 /// The currencies and price sources the settings offer, and how often
 /// the price is asked. A fixed table: it only changes with the core.
 #[tauri::command]
@@ -1719,6 +1728,7 @@ pub fn run() {
             set_app_pref,
             set_preferences,
             open_link,
+            download_address,
             price_table,
             fetch_price,
             retry_price,
