@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { TxStatus } from "../lib/ipc";
 import { ConfirmationPie, SETTLED } from "./ConfirmationPie";
 
-export type PillTone = "confirmed" | "pending" | "neutral" | "alert";
+export type PillTone = "confirmed" | "pending" | "imminent" | "neutral" | "alert";
 
 /** A state as a pill: a leading glyph plus the words, never colour
     alone. The glyphs differ in shape, so the state survives colour
@@ -38,6 +38,7 @@ export function Pill({
         icon ? "pl-2 pr-2.5" : "px-2.5",
         tone === "confirmed" && "border-confirmed/25 bg-confirmed-surface text-confirmed",
         tone === "pending" && "border-pending/25 bg-pending-surface text-pending",
+        tone === "imminent" && "border-imminent/25 bg-imminent-surface text-imminent",
         tone === "neutral" && "border-border bg-sunken text-muted",
         tone === "alert" && "border-alert/25 bg-alert-surface text-alert",
       )}

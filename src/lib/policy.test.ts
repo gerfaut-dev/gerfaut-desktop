@@ -3,6 +3,7 @@ import type {
   BranchRole,
   BranchState,
   BranchTone,
+  CoinWait,
   Condition,
   PolicyBranch,
   PolicyKey,
@@ -16,9 +17,11 @@ import {
   countdown,
   describePolicy,
   hasTimeBasedLocks,
+  leftWords,
   policyDigest,
   remainingWords,
   timelockText,
+  waitShare,
 } from "./policy";
 import type { PolicyDigest } from "./policy";
 
@@ -74,6 +77,7 @@ function branch(
   state: BranchState,
   timelocks: Timelock[] = [],
   tone: BranchTone = state.kind === "spendable_now" ? "confirmed" : "neutral",
+  wait: CoinWait | null = null,
 ): PolicyBranch {
   return {
     id,
@@ -85,6 +89,7 @@ function branch(
     state,
     spendable_now: state.kind === "spendable_now",
     tone,
+    wait,
     coins: [],
   };
 }
@@ -680,22 +685,90 @@ describe("branchStatus", () => {
 });
 
 describe("countdown", () => {
-  it("measures the nearest coin against the longest relative lock", () => {
-    const state: BranchState = { kind: "per_coin", unlocked: 1, waiting: 0, locked: 2, next: blocksLeft(42_480) };
-    const [, recovery] = liana(state).branches;
-    const timer = countdown(recovery);
-    expect(timer?.nextCoin).toMatch(/^42.480 blocks ≈ 295 days$/);
-    expect(timer?.progress).toBeCloseTo((52_560 - 42_480) / 52_560, 5);
+  /** The recovery path of a year, its next coin `left` blocks away. */
+  const waiting = (left: number, tone: BranchTone, restartable = true) => {
+    const state: BranchState = { kind: "per_coin", unlocked: 1, waiting: 0, locked: 2, next: blocksLeft(left) };
+    const wait = { total_seconds: 52_560 * 600, restartable };
+    return branch("b1", "recovery", "Recovery", key("k1"), state, [], tone, wait);
+  };
+
+  it("measures the nearest coin against the wait the core gives", () => {
+    const timer = countdown(waiting(39_420, "neutral"));
+    expect(timer).toMatchObject({ kind: "next_coin", remaining: blocksLeft(39_420), progress: 0.25 });
+  });
+
+  /** Sweeping the coins starts the wait over: said once it is near, and
+      only where it is true and can be done. */
+  it("says how to refresh a timelock once it is near and the coin can move", () => {
+    const refresh = (left: number, tone: BranchTone, restartable?: boolean) =>
+      countdown(waiting(left, tone, restartable));
+    expect(refresh(39_420, "neutral")).toMatchObject({ refresh: false });
+    expect(refresh(1_728, "pending")).toMatchObject({ refresh: true });
+    expect(refresh(288, "imminent")).toMatchObject({ refresh: true });
+    expect(refresh(288, "imminent", false)).toMatchObject({ refresh: false });
+  });
+
+  /** Key B, thirty days after the coin arrived and not before a block:
+      the coin has done its thirty days, and the block is what it waits
+      for. Its wait has no start, so no share of it is behind. */
+  it("measures no share of a wait a fixed block or date decides", () => {
+    const month = 4_320;
+    const after: Condition = { kind: "after", lock: { kind: "height", height: TIP + 2_880 } };
+    const state: BranchState = { kind: "per_coin", unlocked: 0, waiting: 0, locked: 1, next: blocksLeft(2_880) };
+    const mixed = branch("b1", "recovery", "Recovery", and(key("k1"), older(month), after), state, [
+      relative(month, { kind: "per_coin", unlocked: 1, waiting: 0, locked: 0, next: null }),
+      {
+        lock: { kind: "absolute", lock: { kind: "height", height: TIP + 2_880 } },
+        required: true,
+        state: { kind: "locked", until: blocksLeft(2_880) },
+      },
+    ]);
+    expect(countdown(mixed)).toMatchObject({
+      remaining: blocksLeft(2_880),
+      progress: null,
+      refresh: false,
+    });
   });
 
   it("has no bar for an absolute lock and nothing at all without a wait", () => {
     const locked = countdown(
       branch("b", "primary", "Primary", key("k0"), { kind: "locked", until: blocksLeft(10) }),
     );
-    // An absolute lock has no "Next coin" line.
-    expect(locked).toEqual({ remaining: blocksLeft(10), progress: null, nextCoin: null });
+    expect(locked).toEqual({ kind: "fixed", remaining: blocksLeft(10), tone: "neutral" });
     expect(countdown(branch("b", "primary", "Primary", key("k0"), OPEN))).toBeNull();
     expect(countdown(branch("b", "recovery", "Recovery", key("k1"), { kind: "no_coins" }))).toBeNull();
+  });
+
+  it("is open once every coin has done its wait, not while one is unconfirmed", () => {
+    const past = (waiting: number, tone: BranchTone) =>
+      countdown(
+        branch("b", "recovery", "Recovery", key("k1"), { kind: "per_coin", unlocked: 2, waiting, locked: 0, next: null }, [], tone),
+      );
+    expect(past(0, "confirmed")).toEqual({ kind: "open" });
+    expect(past(1, "neutral")).toBeNull();
+  });
+});
+
+describe("the words of a wait", () => {
+  it("never writes a wait as whole, nor one begun as nothing", () => {
+    expect([0, 1 / 52_560, 0.009, 0.01, 0.666, 0.994, 0.9999, 1].map(waitShare)).toEqual([
+      "0%",
+      "<1%",
+      "<1%",
+      "1%",
+      "67%",
+      "99%",
+      "99%",
+      "99%",
+    ]);
+  });
+
+  it("says what is left as a time, in blocks when no time is known", () => {
+    const seconds = (remaining_seconds: number | null, remaining_blocks: number | null = null) =>
+      leftWords({ remaining_seconds, remaining_blocks, unlocks_at_unix: null });
+    expect(seconds(70 * 86_400)).toBe("≈ 70 days left");
+    expect(seconds(30)).toBe("Under a minute left");
+    expect(seconds(null, 12)).toMatch(/^12 blocks left$/);
   });
 });
 
@@ -811,7 +884,7 @@ describe("a wallet that never synced", () => {
   });
 
   /** A coin waits behind a relative lock, and nothing yet says for how
-      long: the "Next coin" line says when it will, with no figure, no
+      long: the countdown says when it will, with no figure, no
       colour and no bar; the pill keeps to the count, and the row calls
       the path locked, as on Android. */
   it("says a coin's count comes with the first sync", () => {
@@ -829,11 +902,7 @@ describe("a wallet that never synced", () => {
       text: "0 of 1 coin unlocked",
       waiting: null,
     });
-    expect(countdown(recovery)).toEqual({
-      remaining: unknown,
-      progress: null,
-      nextCoin: "known after the first sync",
-    });
+    expect(countdown(recovery)).toEqual({ kind: "unknown" });
     expect(digestText(policyDigest(wallet))).toBe("Recovery locked");
   });
 });

@@ -450,14 +450,17 @@ const priceKey = (currency: FiatCurrency) => ["price", currency] as const;
     No retry here: a source that fails is the core's to handle, which
     asks the next one, keeps the last quote, spaces its asks and honours
     a rate limit. A second request a second after a failure was a burst
-    against that very limit. */
-export function useFiatRate() {
+    against that very limit.
+
+    `wanted` is false for a part of the page that has no amount to price
+    right now: it asks for nothing. */
+export function useFiatRate(wanted = true) {
   const { fiatEnabled, fiatCurrency } = useUi();
   const every = usePriceTable().data?.refresh_secs;
   return useQuery({
     queryKey: priceKey(fiatCurrency),
     queryFn: () => ipc.fetchPrice(),
-    enabled: fiatEnabled,
+    enabled: fiatEnabled && wanted,
     networkMode: PRICE_NETWORK_MODE,
     refetchInterval: every === undefined ? false : every * 1000,
     // Fresh for a little less than the cadence, so the next turn of

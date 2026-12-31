@@ -8,7 +8,7 @@ import { CardFoot } from "../../components/Strip";
 import type { TorMode, TorRoute, TorSettings, TorStatus } from "../../lib/ipc";
 import { hostLooksLikeKey } from "../../lib/typedKey";
 import { ipc, isKind, plainMessage } from "../../lib/ipc";
-import { torLine } from "../../lib/torLine";
+import { NOTHING_WITHOUT_TOR, torLine } from "../../lib/torLine";
 import { keys, useTorActivity } from "../../state/queries";
 import { FieldLabel, SectionCard, Segmented } from "./primitives";
 import { sentence } from "../../lib/sentence";
@@ -132,14 +132,16 @@ export function TorSection({ tor }: { tor: TorSettings }) {
   // What the connections do now, as the sidebar row says it: from the
   // transport, never from a client that runs or a test that went
   // through. A built-in Tor still up after the backend left it says
-  // nothing of where the syncs go. Left out only where a line below
-  // already says it: the start being counted, or the failure of the
-  // test just run, which the core words a little differently.
+  // nothing of where the syncs go. Left out where a line below already
+  // says it: the start being counted, or the failure of the test just
+  // run, which the core words a little differently and beside which only
+  // what it holds back is left to say.
   const activity = useTorActivity().data;
-  const said =
-    (starting && activity?.state === "connecting") ||
-    (connect.isError && activity?.state === "failed");
-  const now = activity && !said ? torLine(activity).detail : null;
+  const now = (() => {
+    if (!activity || (starting && activity.state === "connecting")) return null;
+    if (connect.isError && activity.state === "failed") return NOTHING_WITHOUT_TOR;
+    return torLine(activity).detail;
+  })();
 
   const apply = (next: Partial<TorSettings>) => {
     setRoute(null);

@@ -436,8 +436,18 @@ export type BranchState =
 
 /** The tone the core shows a branch's state in: confirmed when it is
     open, pending when it opens within the threshold of the timelock
-    alerts, neutral otherwise. */
-export type BranchTone = "confirmed" | "pending" | "neutral";
+    alerts, imminent in the last stretch before it opens, neutral
+    otherwise. */
+export type BranchTone = "confirmed" | "pending" | "imminent" | "neutral";
+
+/** A wait counted from a coin's own confirmation. */
+export interface CoinWait {
+  /** The whole of it, in seconds, blocks at ten minutes each. */
+  total_seconds: number;
+  /** Whether moving the coin starts it over, and can be done now:
+      another path of the wallet can spend that coin. */
+  restartable: boolean;
+}
 
 /** One way to spend: a top-level alternative of the policy. */
 export interface PolicyBranch {
@@ -454,6 +464,10 @@ export interface PolicyBranch {
   state: BranchState;
   spendable_now: boolean;
   tone: BranchTone;
+  /** The wait of the coin that opens first, when it is one counted from
+      the coin: what is left is a share of it. Null when a fixed height
+      or date is what that coin waits for, or when nothing is locked. */
+  wait: CoinWait | null;
   /** Where each coin stands on this branch, the reading `state` sums
       up: the nearest locked one is its `next`. Empty with no timelock,
       with a hash preimage to reveal, or with no coin. */
@@ -515,14 +529,16 @@ export type AlertPaths = "recovery" | "all";
 /** The timelock alerts of every wallet, mirroring `TimelockAlerts` in
     gerfaut-core. Whether this device notifies is a preference. */
 export interface TimelockAlerts {
-  /** Also what the Policy page and the UTXO list show in amber. */
+  /** Also when the Policy page and the coin list leave blue and grey
+      for amber. */
   threshold: Threshold;
   paths: AlertPaths;
   /** A mark beside the wallet in the list. */
   badge: boolean;
   /** The wallet shown first in the list, its own place kept. */
   on_top: boolean;
-  /** The days left at which a notice is said again, furthest first. */
+  /** The days left at which a notice is said again, furthest first. The
+      furthest of a week or less is also when amber turns to orange. */
   reminders: number[];
 }
 
@@ -556,6 +572,8 @@ export interface TimelockAlert {
   path: string;
   role: BranchRole;
   standing: TimelockStanding;
+  /** The tone the Policy page shows that coin in. */
+  tone: BranchTone;
   /** The coins the standing is true of, out of `of` coins in a block. */
   coins: number;
   of: number;

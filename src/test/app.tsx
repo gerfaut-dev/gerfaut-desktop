@@ -129,6 +129,7 @@ export const SINGLE_KEY_POLICY: PolicySnapshot = {
       state: { kind: "spendable_now" },
       spendable_now: true,
       tone: "confirmed",
+      wait: null,
       coins: [],
     },
   ],

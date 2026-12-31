@@ -319,7 +319,13 @@ const branchState = tagged<ipc.BranchState>("BranchState")("kind", {
   no_coins: {},
   needs_preimage: {},
 });
-const branchTone: Schema<ipc.BranchTone> = literal("BranchTone", "confirmed", "pending", "neutral");
+const branchTone: Schema<ipc.BranchTone> = literal(
+  "BranchTone",
+  "confirmed",
+  "pending",
+  "imminent",
+  "neutral",
+);
 const coinState = tagged<ipc.CoinState>("CoinState")("kind", {
   unlocked: {},
   waiting: {},
@@ -330,6 +336,7 @@ const coinStanding = object<ipc.CoinStanding>("CoinStanding")({
   state: coinState,
   tone: branchTone,
 });
+const coinWait = object<ipc.CoinWait>("CoinWait")({ total_seconds: num, restartable: bool });
 const policyBranch = object<ipc.PolicyBranch>("PolicyBranch")({
   id: str,
   role: branchRole,
@@ -340,6 +347,7 @@ const policyBranch = object<ipc.PolicyBranch>("PolicyBranch")({
   state: branchState,
   spendable_now: bool,
   tone: branchTone,
+  wait: nullable(coinWait),
   coins: array(coinStanding),
 });
 const timeBasis: Schema<ipc.PolicySnapshot["time_basis"]> = literal("TimeBasis", "wall_clock");
@@ -490,6 +498,7 @@ const timelockAlert = object<ipc.TimelockAlert>("TimelockAlert")({
   path: str,
   role: branchRole,
   standing: timelockStanding,
+  tone: branchTone,
   coins: num,
   of: num,
   badge: bool,
@@ -919,6 +928,7 @@ const CONTRACT: Record<string, AnySchema | Away> = {
   CertificateReport: certificateReport,
   CertificateStatus: certificateStatus,
   CoinStanding: coinStanding,
+  CoinWait: coinWait,
   CoinState: coinState,
   Condition: condition,
   Context: { away: LIVE_STAYS_IN_RUST },

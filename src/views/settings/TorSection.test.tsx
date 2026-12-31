@@ -93,11 +93,17 @@ describe("what goes through Tor now", () => {
       return undefined;
     });
     renderWithQuery(<TorSection tor={{ mode: "system", socks_proxy: null }} />);
-    await screen.findByText("No Tor proxy answers at 127.0.0.1:9050.");
+    await screen.findByText(
+      "No Tor proxy answers at 127.0.0.1:9050. No sync, broadcast, price or update check goes out without Tor.",
+    );
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Test the connection" }));
     await screen.findByRole("alert");
     expect(screen.getAllByText(/no Tor proxy answers/i)).toHaveLength(1);
+    // What it holds back stays said.
+    expect(
+      screen.getByText("No sync, broadcast, price or update check goes out without Tor."),
+    ).toBeInTheDocument();
   });
 
   it("says the connections go through the built-in Tor when they do", async () => {
