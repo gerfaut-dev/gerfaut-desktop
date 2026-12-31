@@ -1,6 +1,12 @@
 import type { TorActivity } from "./ipc";
 import { sentence } from "./sentence";
 
+/** What a failed Tor holds back. The core says failed only while the
+    server has to be reached through Tor, and then refuses each of these
+    rather than send it directly. */
+export const NOTHING_WITHOUT_TOR =
+  "No sync, broadcast, price or update check goes out without Tor.";
+
 /** What the app says of the transport: a short label, and the sentence
     behind it. The sidebar row shows the label and the Tor card the
     sentence, from the same answer of the core, so the two never tell
@@ -37,6 +43,9 @@ export function torLine(activity: TorActivity): {
             : "Connections go through the Tor running on this computer.",
       };
     case "failed":
-      return { label: "Tor failed", detail: sentence(activity.error) };
+      return {
+        label: "Tor failed",
+        detail: `${sentence(activity.error)} ${NOTHING_WITHOUT_TOR}`,
+      };
   }
 }
