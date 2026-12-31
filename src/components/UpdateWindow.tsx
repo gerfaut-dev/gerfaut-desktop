@@ -1,5 +1,5 @@
 import { Download, FlaskConical } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useUi } from "../state/store";
 import { CANDIDATE, updateAddress, useUpdate, VERIFY_URL } from "../state/update";
 import type { Offer } from "../state/update";
@@ -8,9 +8,10 @@ import { Button } from "./Button";
 import { OpenFailure, useOpenExternal } from "./ExternalLink";
 import { Modal } from "./Modal";
 
-/** How long after the window comes back to the front the version waits.
-    The click that brings it back reaches the page just after the focus: on
-    a window opened by then it would land beside it, and close it unread. */
+/** How long the click that brings Gerfaut back to the front may take to
+    reach the page, just after the focus. It is no answer to the window of
+    a version: the version waits that long to open, and one already open,
+    left to read how to check the file, is not closed by it. */
 export const AFTER_THE_CLICK_MS = 300;
 
 /** Says once that a newer Gerfaut is out, and what is new in it.
@@ -29,12 +30,14 @@ export function UpdateWindow() {
   const offer = useUpdate((state) => state.offer);
   const home = useUi((state) => state.view === "home");
   const { visit, dismiss } = useUpdate.getState();
+  const cameBack = useRef(-Infinity);
 
   useEffect(() => {
     if (!home) return;
     visit();
     let coming: ReturnType<typeof setTimeout> | undefined;
-    const back = () => {
+    const back = (event: FocusEvent) => {
+      cameBack.current = event.timeStamp;
       clearTimeout(coming);
       coming = setTimeout(visit, AFTER_THE_CLICK_MS);
     };
@@ -56,6 +59,7 @@ export function UpdateWindow() {
       title={offer ? `Gerfaut ${offer.version} is available` : ""}
       width={480}
       centered
+      answers={(pressedAt) => pressedAt - cameBack.current > AFTER_THE_CLICK_MS}
     >
       {offer && <Offered key={offer.version} offer={offer} onClose={dismiss} />}
     </Modal>

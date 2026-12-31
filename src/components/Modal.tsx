@@ -16,6 +16,7 @@ export function Modal({
   z = 50,
   centered = false,
   closable = true,
+  answers,
 }: {
   open: boolean;
   onClose: () => void;
@@ -31,6 +32,10 @@ export function Modal({
       take it back: Escape, the backdrop and the close button do nothing
       until it is done, and the close button says so by being off. */
   closable?: boolean;
+  /** Whether a press beside the modal, made at this time (the
+      `timeStamp` of an event), is an answer to it. Always, unless told
+      otherwise. */
+  answers?: (pressedAt: number) => boolean;
 }) {
   const previous = useRef<Element | null>(null);
   // What it showed last, kept while it leaves: a caller resets its
@@ -97,7 +102,8 @@ export function Modal({
           if (!closable) event.preventDefault();
         }}
         onPointerDownOutside={(event) => {
-          if (!closable) event.preventDefault();
+          const pressedAt = event.detail.originalEvent.timeStamp;
+          if (!closable || answers?.(pressedAt) === false) event.preventDefault();
         }}
       >
         <header className="flex items-center justify-between border-b border-border px-6 py-4">

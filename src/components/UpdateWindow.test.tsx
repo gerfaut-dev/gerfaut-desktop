@@ -350,6 +350,27 @@ describe("the window of a new version", () => {
     await waitFor(() => expect(core.dismissed).toBe("0.2.0"));
   });
 
+  it("is not closed by the click that comes back from the browser", async () => {
+    const core = mockCore({ due: false, available: "0.2.0" });
+    renderApp();
+    const user = userEvent.setup();
+    await findOffer();
+    const beside = () =>
+      user.click(document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')!);
+
+    fireEvent.focus(window);
+    await beside();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(offer()).toBeInTheDocument();
+    expect(core.dismissed).toBeNull();
+
+    // A later one beside it is an answer.
+    await act(() => new Promise((resolve) => setTimeout(resolve, AFTER_THE_CLICK_MS + 20)));
+    await beside();
+    await waitFor(() => expect(offer()).not.toBeInTheDocument());
+    expect(core.dismissed).toBe("0.2.0");
+  });
+
   it("stays, with the address to copy, when nothing opened it", async () => {
     const core = mockCore({ due: false, available: "0.2.0" });
     openLink.mockRejectedValue({ kind: "link", message: "no browser" });
