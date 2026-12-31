@@ -21,8 +21,17 @@ export function FullNameTooltip({ name, children }: { name: string; children: Re
 }
 
 function wanted(trigger: HTMLElement | null): boolean {
-  const text = trigger?.querySelector<HTMLElement>("[data-full-name]");
-  if (!trigger || !text || text.scrollWidth <= text.clientWidth) return false;
+  return trigger !== null && nameIsCut(trigger) && isPointedAt(trigger);
+}
+
+/** The text marked with `data-full-name` does not fit in its row. */
+export function nameIsCut(trigger: HTMLElement): boolean {
+  const text = trigger.querySelector<HTMLElement>("[data-full-name]");
+  return text !== null && text.scrollWidth > text.clientWidth;
+}
+
+/** Under the pointer, or reached from the keyboard. */
+export function isPointedAt(trigger: HTMLElement): boolean {
   return matches(trigger, ":hover") || matches(trigger, ":focus-visible");
 }
 

@@ -40,10 +40,11 @@ export function MaskedWords({ text }: { text: string }) {
     on screen comes from here, so the network is read here once: the
     pages show the wallets of the active network and no other, which
     makes it the network of every amount they hold. Not known yet, it
-    shows nothing rather than a price a test coin does not have. */
-export function useFiatValue(sats: number): string | null {
+    shows nothing rather than a price a test coin does not have.
+    `wanted` as in `useFiatRate`. */
+export function useFiatValue(sats: number, wanted = true): string | null {
   const { fiatEnabled, fiatCurrency, masked } = useUi();
-  const quote = quoteOf(priceReading(useFiatRate()), fiatCurrency);
+  const quote = quoteOf(priceReading(useFiatRate(wanted)), fiatCurrency);
   const network = useSettings().data?.active_network;
   if (!fiatEnabled || masked || quote === null || network === undefined) return null;
   return formatFiat(sats, quote.rate, fiatCurrency, network);
