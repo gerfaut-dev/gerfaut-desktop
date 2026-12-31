@@ -40,6 +40,10 @@ export const RELEASES_URL = "https://gerfaut-wallet.com/download";
     tested. An installed app keeps this address. */
 export const CANDIDATE_URL = "https://gerfaut-wallet.com/candidate/desktop";
 
+/** How to check the file once it is downloaded: that section of the
+    download page. An installed app keeps this address. */
+export const VERIFY_URL = "https://gerfaut-wallet.com/download#verify";
+
 /** What is said beside a version that is a release candidate. */
 export const CANDIDATE = "Release candidate, for testing.";
 

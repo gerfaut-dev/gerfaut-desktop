@@ -1,7 +1,7 @@
 import { Download, FlaskConical } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useUi } from "../state/store";
-import { CANDIDATE, updateAddress, useUpdate } from "../state/update";
+import { CANDIDATE, updateAddress, useUpdate, VERIFY_URL } from "../state/update";
 import type { Offer } from "../state/update";
 import { APP_VERSION } from "../views/settings/AboutSection";
 import { Button } from "./Button";
@@ -108,6 +108,15 @@ function Offered({ offer, onClose }: { offer: Offer; onClose: () => void }) {
           You are running <span className="tabular">{APP_VERSION}</span>.
         </p>
       )}
+      {/* Download hands over the file without its page, which says how to
+          check it. Reading that is no answer: the window stays. */}
+      <button
+        type="button"
+        onClick={() => void link.open(VERIFY_URL)}
+        className="mt-3 rounded-sm text-muted underline underline-offset-4 hover:text-text"
+      >
+        Verify your download
+      </button>
       <OpenFailure url={link.failed} className="mt-4" />
       <div className="mt-6 flex flex-wrap justify-end gap-2">
         <Button variant="secondary" data-autofocus onClick={onClose}>

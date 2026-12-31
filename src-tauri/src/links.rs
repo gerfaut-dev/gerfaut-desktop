@@ -34,6 +34,9 @@ const CANDIDATE: &str = "https://gerfaut-wallet.com/candidate/desktop";
 /// Where a problem with the desktop app is reported, behind "Report a
 /// problem": the site sends it on to the issues of this repository.
 const ISSUES: &str = "https://gerfaut-wallet.com/issues/desktop";
+/// How to check a file once it is downloaded: "Verify your download", in
+/// the window of a new version.
+const VERIFY: &str = "https://gerfaut-wallet.com/download#verify";
 /// The privacy policy on the site, behind its button in Settings › About.
 const PRIVACY: &str = "https://gerfaut-wallet.com/privacy";
 /// A transaction on the explorer, by network: one of these, then its
@@ -150,6 +153,7 @@ pub(crate) fn allowed(url: &str) -> bool {
         || url == CANDIDATE
         || url == ISSUES
         || url == PRIVACY
+        || url == VERIFY
         || Package::ALL
             .iter()
             .any(|package| url == package.address(false) || url == package.address(true))
@@ -335,6 +339,7 @@ mod tests {
             CANDIDATE.to_owned(),
             ISSUES.to_owned(),
             PRIVACY.to_owned(),
+            VERIFY.to_owned(),
             "https://gerfaut-wallet.com/get/desktop/linux-appimage".to_owned(),
             "https://gerfaut-wallet.com/get/desktop/linux-deb".to_owned(),
             "https://gerfaut-wallet.com/get/desktop/linux-rpm".to_owned(),
@@ -433,6 +438,7 @@ mod tests {
             "https://gerfaut-wallet.com/download/evil",
             "https://gerfaut-wallet.com/download?evil",
             "https://gerfaut-wallet.com/download#evil",
+            "https://gerfaut-wallet.com/download#verify-evil",
             "http://gerfaut-wallet.com/download",
             "https://gerfaut-wallet.com/candidate",
             "https://gerfaut-wallet.com/candidate/android",

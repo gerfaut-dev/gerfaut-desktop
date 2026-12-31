@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UpdateStatus } from "../lib/ipc";
 import { useLock } from "../state/lock";
 import { useUi } from "../state/store";
-import { CANDIDATE_URL, RELEASES_URL, useUpdate } from "../state/update";
+import { CANDIDATE_URL, RELEASES_URL, useUpdate, VERIFY_URL } from "../state/update";
 import { renderApp, SETTINGS } from "../test/app";
 import { APP_VERSION } from "../views/settings/AboutSection";
 import { AFTER_THE_CLICK_MS } from "./UpdateWindow";
@@ -333,6 +333,21 @@ describe("the window of a new version", () => {
     await waitFor(() => expect(offer()).not.toBeInTheDocument());
     expect(openLink.mock.calls).toEqual([[DEB]]);
     expect(core.dismissed).toBe("0.2.0");
+  });
+
+  it.each([[NOTES], [[]]])("says how to check the file, and stays unanswered", async (notes) => {
+    const core = mockCore({ due: false, available: "0.2.0", notes });
+    renderApp();
+    const user = userEvent.setup();
+    const dialog = await findOffer();
+    await user.click(within(dialog).getByRole("button", { name: "Verify your download" }));
+
+    expect(openLink.mock.calls).toEqual([[VERIFY_URL]]);
+    expect(offer()).toBeInTheDocument();
+    expect(core.dismissed).toBeNull();
+    // Download goes on as before.
+    await user.click(within(dialog).getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(core.dismissed).toBe("0.2.0"));
   });
 
   it("stays, with the address to copy, when nothing opened it", async () => {
