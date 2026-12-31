@@ -72,7 +72,7 @@ describe("Settings › Notifications", () => {
     mockDesk();
     renderCard();
     expect(screen.getByRole("switch", { name: "Notify about new transactions" })).not.toBeChecked();
-    expect(statusLine()).toHaveTextContent("Off");
+    expect(statusLine()).toHaveTextContent("Off. Turn on New transactions to start it.");
   });
 
   it("writes the preference the Rust side starts the watch on, and shows where it stands", async () => {
@@ -136,7 +136,9 @@ describe("Settings › Notifications", () => {
     desk.wallets = ["mainnet"];
     renderCard({}, "signet");
     const user = userEvent.setup();
-    await waitFor(() => expect(statusLine()).toHaveTextContent(/^Off$/));
+    await waitFor(() =>
+      expect(statusLine()).toHaveTextContent("Off. Turn on New transactions to start it."),
+    );
 
     await user.click(screen.getByRole("switch", { name: "Notify about new transactions" }));
     await waitFor(() => expect(desk.alerts).toBe(true));
