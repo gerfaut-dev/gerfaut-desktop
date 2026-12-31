@@ -18,8 +18,9 @@
 // a sync or Live brought up, or waits for the next hour. The button in
 // Settings › About goes the same way, and may start Tor.
 //
-// No address the network answers is ever opened: a version is
-// downloaded from `RELEASES_URL` or `CANDIDATE_URL`, written here. Behind the lock nothing
+// No address the network answers is ever opened: the Rust side names the
+// file to download (src-tauri/src/links.rs), or `RELEASES_URL` or
+// `CANDIDATE_URL` when it cannot tell which. Behind the lock nothing
 // here runs, and the commands refuse.
 
 import { useEffect } from "react";
@@ -27,11 +28,10 @@ import { create } from "zustand";
 import { ipc, type UpdateStatus } from "../lib/ipc";
 import { useLock } from "./lock";
 
-/** Where a release is downloaded from: the download page of the site. */
+/** The files of the latest release: the download page of the site. */
 export const RELEASES_URL = "https://gerfaut-wallet.com/download";
 
-/** Where a release candidate is downloaded from, since the download page
-    only has releases: the site sends it on to the candidate being
+/** The files of the release candidate: the site leads to the one being
     tested. An installed app keeps this address. */
 export const CANDIDATE_URL = "https://gerfaut-wallet.com/candidate/desktop";
 
