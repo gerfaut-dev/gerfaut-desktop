@@ -19,7 +19,7 @@ import { CANDIDATE, updateAddress, useUpdate } from "../../state/update";
 import { DiagnosticsDialog } from "./DiagnosticsDialog";
 import { SectionCard, SettingRow, Toggle } from "./primitives";
 
-export const APP_VERSION = "0.2.0-rc.3";
+export const APP_VERSION = "0.2.0-rc.4";
 
 /** Every 0.x version is a public beta; the label goes away by itself at
     1.0.0. */
