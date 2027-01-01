@@ -1,3 +1,4 @@
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,7 +9,7 @@ import { useUi } from "../state/store";
 import { CANDIDATE_URL, RELEASES_URL, useUpdate, VERIFY_URL } from "../state/update";
 import { renderApp, SETTINGS } from "../test/app";
 import { APP_VERSION } from "../views/settings/AboutSection";
-import { AFTER_THE_CLICK_MS } from "./UpdateWindow";
+import { AFTER_THE_CLICK_MS, RAISED } from "./UpdateWindow";
 
 const { openLink, downloadAddress } = vi.hoisted(() => ({
   openLink: vi.fn(),
@@ -174,7 +175,7 @@ function mockCore(options: Partial<Core> & { lock?: boolean } = {}): Core {
       default:
         throw new Error(`unexpected command ${cmd}`);
     }
-  });
+  }, { shouldMockEvents: true });
   return core;
 }
 
@@ -272,6 +273,17 @@ describe("the window of a new version", () => {
     expect(offer()).not.toBeInTheDocument();
 
     await comeBack();
+    expect(await findOffer()).toBeInTheDocument();
+  });
+
+  it("opens when Gerfaut is brought above the others without the keyboard", async () => {
+    const core = mockCore({ finds: null });
+    renderApp();
+    await settled(core);
+    await checkFinds(core, "0.2.0");
+    expect(offer()).not.toBeInTheDocument();
+
+    await act(() => emit(RAISED));
     expect(await findOffer()).toBeInTheDocument();
   });
 
@@ -394,6 +406,7 @@ describe("the window of a new version", () => {
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await checkFinds(core, "0.2.0");
     await comeBack();
+    await act(() => emit(RAISED));
     expect(offer()).not.toBeInTheDocument();
 
     // On the Overview, not over what is open there.
@@ -401,6 +414,7 @@ describe("the window of a new version", () => {
     act(() => useUi.getState().setView("home"));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     await comeBack();
+    await act(() => emit(RAISED));
     expect(offer()).not.toBeInTheDocument();
 
     act(() => useUi.getState().setAddWalletOpen(false));
@@ -431,6 +445,7 @@ describe("the window of a new version", () => {
     // unanswered, and what is new is not left on the lock screen.
     act(() => useLock.getState().lockNow());
     expect(await screen.findByText("Locked")).toBeInTheDocument();
+    await act(() => emit(RAISED));
     expect(offer()).not.toBeInTheDocument();
     expect(screen.queryByText(NOTES[0]!)).not.toBeInTheDocument();
     expect(core.dismissed).toBeNull();

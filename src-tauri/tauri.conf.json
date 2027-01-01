@@ -12,6 +12,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "Gerfaut",
         "width": 1280,
         "height": 800,

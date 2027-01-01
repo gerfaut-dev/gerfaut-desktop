@@ -35,7 +35,7 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gerfaut_core::live::notice::{Context, Held, Notice, NoticeKind};
+use gerfaut_core::live::notice::{Context, Held, Notice};
 use gerfaut_core::live::{LiveEvent, LiveEvents};
 use gerfaut_core::wallet::meta::WalletMeta;
 use gerfaut_core::wallet::snapshot::SyncReport;
@@ -47,7 +47,7 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 #[cfg(target_os = "linux")]
-use gerfaut_core::live::notice::NoticeId;
+use gerfaut_core::live::notice::{NoticeId, NoticeKind};
 
 use crate::{AppState, CommandError, CommandResult};
 
@@ -180,6 +180,9 @@ pub(crate) struct LiveAlerts {
     /// The tags this run posts its toasts under.
     #[cfg(windows)]
     pub(crate) tags: crate::toast::Tags,
+    /// The last one shown under each tag.
+    #[cfg(windows)]
+    pub(crate) places: crate::toast::Places,
 }
 
 impl LiveAlerts {
@@ -192,9 +195,8 @@ impl LiveAlerts {
     /// Forgets everything the app keeps in memory about a wallet that
     /// was removed: the transactions held for its sync, and on Linux
     /// the notices it posted, which are closed on the notification
-    /// server. On Windows and macOS nothing posted can be taken back,
-    /// and the notices already in the system's list stay there.
-    pub(crate) fn forget_wallet(&self, wallet_id: &str) {
+    /// server.
+    fn forget_wallet(&self, wallet_id: &str) {
         self.announcer().forget_wallet(wallet_id);
         #[cfg(target_os = "linux")]
         {
@@ -208,13 +210,37 @@ impl LiveAlerts {
     }
 }
 
+/// Forgets a wallet that was just removed, and takes back the notices
+/// posted about it, `wallets` being those there were before. On macOS
+/// nothing posted is taken back, and the notices already in the system's
+/// list stay there, with their text.
+pub(crate) fn forget_wallet(app: &tauri::AppHandle, wallet_id: &str, wallets: &[WalletMeta]) {
+    app.state::<AppState>().live.forget_wallet(wallet_id);
+    #[cfg(windows)]
+    crate::toast::withdraw_wallet(app, wallet_id, wallets);
+    // Only Windows keeps the notices of an earlier run to tell apart.
+    #[cfg(not(windows))]
+    let _ = wallets;
+}
+
+/// Follows what the window does with the amounts, and takes back the
+/// notices that tell one, except on macOS, as for a removed wallet.
+pub(crate) fn hide_amounts(app: &tauri::AppHandle, hidden: bool) {
+    app.state::<AppState>().live.hide_amounts(hidden);
+    #[cfg(windows)]
+    if hidden {
+        crate::toast::withdraw_amounts(app);
+    }
+}
+
 impl LiveAlerts {
-    /// Follows what the window does with the amounts: hidden, no notice
-    /// tells one from now on, and those that did leave the screen.
-    pub(crate) fn hide_amounts(&self, hidden: bool) {
+    /// Hidden, no new notice tells an amount from now on, and on Linux those
+    /// that did leave the screen.
+    fn hide_amounts(&self, hidden: bool) {
         // First, so that a notice being posted meanwhile sees it, or is
-        // seen by the closing.
+        // seen by what takes them back.
         self.hidden.store(hidden, Ordering::SeqCst);
+        #[cfg(target_os = "linux")]
         if hidden {
             self.withdraw_amounts();
         }
@@ -231,19 +257,15 @@ impl LiveAlerts {
     }
 
     /// Closes the notices that tell an amount on the notification server,
-    /// posted before amounts were hidden. The others stay. On Windows and
-    /// macOS what is in the system's list stays there, as for a removed
-    /// wallet.
+    /// posted before amounts were hidden. The others stay.
+    #[cfg(target_os = "linux")]
     fn withdraw_amounts(&self) {
-        #[cfg(target_os = "linux")]
-        {
-            let closing = self
-                .shown
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .take_amounts();
-            close(closing);
-        }
+        let closing = self
+            .shown
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take_amounts();
+        close(closing);
     }
 }
 
@@ -437,7 +459,7 @@ async fn context(state: &AppState) -> Context {
 
 /// Whether the words of a notice tell an amount: the core writes one
 /// as a figure and its unit.
-fn tells_amount(body: &str) -> bool {
+pub(crate) fn tells_amount(body: &str) -> bool {
     [" BTC", " sats"].iter().any(|unit| {
         body.match_indices(unit)
             .any(|(at, _)| body[..at].ends_with(|c: char| c.is_ascii_digit()))
@@ -487,7 +509,8 @@ pub(crate) fn opening_posted(app: &tauri::AppHandle, notice: &Notice) {
 /// [`crate::toast`].
 #[cfg(windows)]
 pub(crate) fn post(app: &tauri::AppHandle, notice: &Notice) -> Result<(), String> {
-    crate::toast::post(app, notice)
+    crate::toast::post(app, notice);
+    Ok(())
 }
 
 /// Posts to the notification server directly, through notify-rust, the
@@ -929,7 +952,7 @@ pub async fn send_test_notification(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use gerfaut_core::live::LiveTx;
     use gerfaut_core::live::notice::{NoticeId, NoticeKind};
@@ -1194,7 +1217,7 @@ mod tests {
 
     /// A wallet last synced at `synced`, or never. The BIP 173 example
     /// address: public.
-    fn wallet_synced(id: &str, synced: Option<u64>) -> WalletMeta {
+    pub(crate) fn wallet_synced(id: &str, synced: Option<u64>) -> WalletMeta {
         serde_json::from_value(serde_json::json!({
             "id": id,
             "name": "Vault",

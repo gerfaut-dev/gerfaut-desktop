@@ -106,6 +106,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When a restore fails after you closed its window, a message says that the backup was not restored.
 - One block before a path opens, the Policy page no longer says that 100% of the wait is over. It stops at 99% until the path is open.
 - On a path that mixes a delay and a fixed date, the Policy page measures the wait that decides when the next coin opens. It could give the share of another one.
+- On Windows, clicking a notification from Gerfaut brings its window back, even from the notification center, as long as Gerfaut has not been closed since. It used to close the notification and do nothing else.
+- On Windows, hiding the amounts takes every notification that gives one out of the notification center, and removing a wallet takes out its own. One from before Gerfaut was last opened goes too, unless the wallet has changed name since or shares it with another. They used to stay there with the amount and the name of the wallet.
+- Gerfaut opens at a size that fits when the screen has less room than its usual 1,280 × 800, as on many laptops. The bottom of the window used to open under the taskbar.
 
 ### Security
 
@@ -116,7 +119,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Copying a private value no longer falls back to the ordinary clipboard once the app has locked.
 - A start that fails prints the kind of error to the terminal, never a path or a message from the vault.
 - When a server answers without TLS, or without HTTPS, the test under Save backend first says that, if encryption worked there before, something may be answering in the server's place: keep it on and try another network. Turning it off comes last. For a .onion address, which Tor already encrypts, the advice is unchanged.
-- On Linux, the library Gerfaut uses to reach the credential store and to show notifications is zbus 5.19.2, with its security fixes.
+- On Linux, the library Gerfaut uses to reach the credential store and to show notifications is zbus 5.19.3, with its security fixes.
 
 ## [0.1.1] - 2026-12-06
 
