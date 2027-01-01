@@ -49,6 +49,7 @@ mod sync_state;
 #[cfg(any(windows, test))]
 mod toast;
 mod update_notice;
+mod window_size;
 
 /// Error shape every command returns; the frontend matches on `kind`.
 #[derive(Debug, Clone, Serialize)]
@@ -1682,6 +1683,7 @@ pub fn run() {
         .manage(clipboard::SensitiveClipboard::default())
         .manage(Arc::new(QrScans::default()))
         .setup(move |app| {
+            window_size::open(app)?;
             #[cfg(target_os = "macos")]
             if let Some(listener) = first {
                 let handle = app.handle().clone();
