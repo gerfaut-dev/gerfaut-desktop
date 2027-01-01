@@ -1,8 +1,8 @@
 gerfaut-notes 1
 app desktop
-version 0.2.0-rc.4
-A window says what is new in each version
-A notification when a new version is out
-The update button downloads the right file for your computer
-Policy says that a block opens a timelock set to a date
-Settings say how to start Live watch when it is off
+version 0.2.0
+Timelock alerts can tell you before a recovery path opens
+A lighter sidebar, and an Overview with the balance above its chart
+Reused addresses are marked, and Receive can show only the unused ones
+Addresses in groups of four, easier to check on your signing device
+A first sync over Electrum downloads much less on mainnet
