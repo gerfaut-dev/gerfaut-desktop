@@ -42,8 +42,12 @@ const FRAME: Frame = if cfg!(windows) {
 
 /// The size of the page when the one of the configuration does not fit in
 /// `free`, the width and the height of the screen without its taskbar. None
-/// when it does. In logical pixels.
+/// when it does, or when the system does not say what is free. In logical
+/// pixels.
 fn fitted(config: &WindowConfig, free: (f64, f64), frame: &Frame) -> Option<(f64, f64)> {
+    if free.0 <= 0.0 || free.1 <= 0.0 {
+        return None;
+    }
     let width = free.0 - 2.0 * frame.side;
     let height = free.1 - frame.height;
     if config.width <= width && config.height <= height {
@@ -91,8 +95,12 @@ pub(crate) fn open(app: &tauri::App) -> tauri::Result<()> {
 }
 
 /// Moves the window off the taskbar and the edges of its screen, when the
-/// system opened a part of it there.
+/// system opened a part of it there. A window a shortcut opens minimized or
+/// maximized stays as it was asked for: to move it would undo that.
 fn bring_inside(window: &WebviewWindow) -> tauri::Result<()> {
+    if window.is_minimized()? || window.is_maximized()? {
+        return Ok(());
+    }
     let Some(screen) = window.current_monitor()? else {
         return Ok(());
     };
@@ -156,6 +164,8 @@ mod tests {
         for free in [(1284.0, 832.0), (1920.0, 1032.0)] {
             assert_eq!(fitted(&config, free, &WINDOWS), None, "{free:?}");
         }
+        // Nor does a screen of no size make it the smallest one.
+        assert_eq!(fitted(&config, (0.0, 0.0), &WINDOWS), None);
     }
 
     /// A window the system put half under the taskbar comes up by as much
