@@ -17,10 +17,29 @@
 //! is the one Linux pays already, where the server's ids do not outlive
 //! the process: a notice posted before a restart stays beside its
 //! confirmation.
+//!
+//! A click brings Gerfaut forward, whatever the toast says, and opens
+//! nothing of the vault: a locked one stays locked. Windows 11 starts no
+//! program for it. It tells the process that posted the toast, for as
+//! long as that process runs, and the process raises its own window. A
+//! toast clicked after that process is gone only goes away: for Gerfaut
+//! to be started, the installer would have to register it with the
+//! system.
+//!
+//! No single toast serves both places a click comes from. A plain one
+//! lets its app take the front and the keyboard, but tells of a click on
+//! the banner alone. One with an address to open is heard from the
+//! Action Center too, but the system keeps the front for itself. So the
+//! plain one is shown first, and once its banner has gone unanswered, the
+//! other takes its place in the Action Center without a banner or a
+//! sound. While the Action Center is open over a banner that has not gone
+//! yet, the plain one is still there, and a click on it is not told.
 
+use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use gerfaut_core::live::notice::{Notice, NoticeId, NoticeKind};
 
@@ -28,6 +47,11 @@ use gerfaut_core::live::notice::{Notice, NoticeId, NoticeKind};
 /// its tag and its group together.
 #[cfg(windows)]
 pub(crate) const GROUP: &str = "payments";
+
+/// Sent to the window when a click brought it above the others without
+/// the keyboard: the page hears of no focus then. It carries nothing.
+#[cfg(windows)]
+const EVENT_RAISED: &str = "window://raised";
 
 /// The AppUserModelID Windows files a toast under when the build runs
 /// from the cargo target directory, where no shortcut names the app:
@@ -66,6 +90,44 @@ impl Tags {
     }
 }
 
+/// The tag of a toast that has none of its own, which nothing else
+/// carries: it takes no one's place, not even that of a toast left in the
+/// Action Center by an earlier run.
+fn alone() -> String {
+    format!("{:016x}", RandomState::new().hash_one(()))
+}
+
+/// The turn of the last toast shown under each tag, so that the one put in
+/// the Action Center for a banner that is over never covers a newer notice.
+#[derive(Debug, Default)]
+pub(crate) struct Places(Mutex<HashMap<String, u64>>);
+
+impl Places {
+    fn turns(&self) -> MutexGuard<'_, HashMap<String, u64>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Posts a toast under a tag, with the turn [`settle`](Self::settle)
+    /// asks for. One is posted at a time, or the order kept here would not
+    /// be theirs. One that was not shown takes no one's place.
+    fn take<E>(&self, tag: &str, post: impl FnOnce(u64) -> Result<bool, E>) -> Result<bool, E> {
+        let mut turns = self.turns();
+        let turn = turns.get(tag).map_or(0, |last| last + 1);
+        let shown = post(turn)?;
+        if shown {
+            turns.insert(tag.to_owned(), turn);
+        }
+        Ok(shown)
+    }
+
+    /// Posts what takes over from the toast of that turn, while no later
+    /// one was shown under its tag.
+    fn settle<T>(&self, tag: &str, turn: u64, post: impl FnOnce() -> T) -> Option<T> {
+        let turns = self.turns();
+        (turns.get(tag) == Some(&turn)).then(post)
+    }
+}
+
 /// The AppUserModelID to post under. The installer gives the Start menu
 /// shortcut the bundle identifier, and a toast posted under it shows
 /// with the app's name and icon. A build run from `target/debug` or
@@ -79,75 +141,149 @@ pub(crate) fn app_id<'a>(exe_dir: &Path, identifier: &'a str) -> &'a str {
     }
 }
 
+/// The address a click in the Action Center opens: the program itself. It
+/// is there for that click to be told: without an address, an app that
+/// registers no COM server hears only of a click on a banner. Windows 11
+/// declines to start a program this way. A system that did would do what
+/// the shortcut does: start Gerfaut, or bring forward the one that runs.
+fn launch(exe: &Path) -> Option<String> {
+    tauri::Url::from_file_path(exe).ok().map(String::from)
+}
+
 /// Posts a notice as a toast. The system is waited for on a thread of
-/// its own, never by the caller. A toast it refuses goes out through
-/// the plugin instead, without the tag: a notice beside its pending one
-/// is better than no notice at all.
+/// its own, never by the caller.
 #[cfg(windows)]
-pub(crate) fn post(app: &tauri::AppHandle, notice: &Notice) -> Result<(), String> {
+pub(crate) fn post(app: &tauri::AppHandle, notice: &Notice) {
     use tauri::Manager;
-    use tauri_plugin_notification::NotificationExt;
 
     let tag = app.state::<crate::AppState>().live.tags.for_notice(notice);
-    let exe_dir = tauri::utils::platform::current_exe()
-        .map_err(|e| e.to_string())?
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
-    let app_id = app_id(&exe_dir, &app.config().identifier).to_owned();
     let notice = notice.clone();
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        // Nothing here can take a toast back: asked before it shows.
-        let (title, body) = (&notice.title, &notice.body);
-        if app.state::<crate::AppState>().live.withholds(body) {
-            return;
-        }
-        let posted = show(&app_id, title, body, tag.as_deref()).or_else(|error| {
-            eprintln!("gerfaut: the toast was refused ({error}), posting it through the plugin");
-            app.notification().builder().title(title).body(body).show()
-        });
-        if posted.is_ok() {
-            crate::live::opening_posted(&app, &notice);
+        match raise(&app, &notice.title, &notice.body, tag.as_deref()) {
+            Ok(true) => crate::live::opening_posted(&app, &notice),
+            Ok(false) => {}
+            Err(error) => eprintln!("gerfaut: a notice was not posted: {error}"),
         }
     });
-    Ok(())
 }
 
 /// Posts the toast of a new version, under a tag of its own in [`GROUP`]:
-/// the toast of the version after it takes its place. A click brings
-/// Gerfaut forward, through its shortcut and the single instance.
+/// the toast of the version after it takes its place.
 #[cfg(windows)]
 pub(crate) fn post_update(app: &tauri::AppHandle, title: String, body: &'static str) {
-    use tauri_plugin_notification::NotificationExt;
-
-    let exe_dir = tauri::utils::platform::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf))
-        .unwrap_or_default();
-    let app_id = app_id(&exe_dir, &app.config().identifier).to_owned();
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let posted = show(&app_id, &title, body, Some("update")).or_else(|error| {
-            eprintln!("gerfaut: the toast was refused ({error}), posting it through the plugin");
-            app.notification().builder().title(&title).body(body).show()
-        });
-        if let Err(error) = posted {
+        if let Err(error) = raise(&app, &title, body, Some("update")) {
             eprintln!("gerfaut: the new version was not notified: {error}");
         }
     });
 }
 
-/// Shows one toast: the title, the body, and the tag in [`GROUP`] when
-/// there is one. The text goes in as text nodes of the system's own
-/// template, never through markup: a wallet name cannot shape the toast.
+/// Shows a toast whose click brings Gerfaut forward. False when the amount
+/// it tells is hidden by now: nothing here takes a toast back, so that is
+/// asked last.
 #[cfg(windows)]
-pub(crate) fn show(
-    app_id: &str,
+fn raise(
+    app: &tauri::AppHandle,
     title: &str,
     body: &str,
     tag: Option<&str>,
+) -> windows::core::Result<bool> {
+    use tauri::Manager;
+
+    let live = &app.state::<crate::AppState>().live;
+    let tag = &tag.map_or_else(alone, str::to_owned);
+    live.places.take(tag, |turn| {
+        if live.withholds(body) {
+            return Ok(false);
+        }
+        banner(app, title, body, tag, turn).map(|()| true)
+    })
+}
+
+/// Shows the plain toast, and has [`keep`] take over once its banner has
+/// gone unanswered. Under "Do not disturb" that is at once.
+#[cfg(windows)]
+fn banner(
+    app: &tauri::AppHandle,
+    title: &str,
+    body: &str,
+    tag: &str,
+    turn: u64,
 ) -> windows::core::Result<()> {
+    use windows::Foundation::TypedEventHandler;
+    use windows::UI::Notifications::{ToastDismissalReason, ToastDismissedEventArgs};
+
+    let toast = toast(title, body, tag, None)?;
+    on_click(&toast, app, false)?;
+    let app_id = app_id_of(app);
+    let app = app.clone();
+    let words = [title, body, tag].map(str::to_owned);
+    let over = TypedEventHandler::new(
+        move |_, event: windows::core::Ref<'_, ToastDismissedEventArgs>| {
+            if event.ok()?.Reason()? == ToastDismissalReason::TimedOut {
+                let (app, words) = (app.clone(), words.clone());
+                // Off the thread of the system, which may be waiting.
+                tauri::async_runtime::spawn_blocking(move || {
+                    let [title, body, tag] = &words;
+                    if let Err(error) = keep(&app, title, body, tag, turn) {
+                        eprintln!("gerfaut: a toast was left deaf to a click: {error}");
+                    }
+                });
+            }
+            Ok(())
+        },
+    );
+    toast.Dismissed(&over)?;
+    show(&app_id, &toast)
+}
+
+/// Puts the toast that hears a click in the Action Center in the place of
+/// the plain one, if that one is still there. The system also calls a
+/// banner over after its toast was clicked or cleared in the Action
+/// Center, and what the person took away must not come back. It says what
+/// the plain one says already, amounts hidden since or not.
+#[cfg(windows)]
+fn keep(
+    app: &tauri::AppHandle,
+    title: &str,
+    body: &str,
+    tag: &str,
+    turn: u64,
+) -> windows::core::Result<()> {
+    use tauri::Manager;
+
+    let app_id = app_id_of(app);
+    let places = &app.state::<crate::AppState>().live.places;
+    let posted = places.settle(tag, turn, || {
+        if !standing(&app_id, tag)? {
+            return Ok(());
+        }
+        let exe = tauri::utils::platform::current_exe().unwrap_or_default();
+        let Some(launch) = launch(&exe) else {
+            eprintln!("gerfaut: no path to this program, a toast was left deaf to a click");
+            return Ok(());
+        };
+        let toast = toast(title, body, tag, Some(&launch))?;
+        on_click(&toast, app, true)?;
+        show(&app_id, &toast)
+    });
+    posted.unwrap_or(Ok(()))
+}
+
+/// Makes one toast: the title, the body and the tag in [`GROUP`]. With
+/// the address of [`launch`], it is the one for the Action Center, which
+/// no banner shows. The text goes in as text nodes of the system's own
+/// template, never through markup: a wallet name cannot shape the toast,
+/// nor what a click opens.
+#[cfg(windows)]
+fn toast(
+    title: &str,
+    body: &str,
+    tag: &str,
+    launch: Option<&str>,
+) -> windows::core::Result<windows::UI::Notifications::ToastNotification> {
     use windows::UI::Notifications::{
         ToastNotification, ToastNotificationManager, ToastTemplateType,
     };
@@ -159,12 +295,81 @@ pub(crate) fn show(
         let node = xml.CreateTextNode(&HSTRING::from(text))?;
         lines.Item(index)?.AppendChild(&node)?;
     }
-    let toast = ToastNotification::CreateToastNotification(&xml)?;
-    if let Some(tag) = tag {
-        toast.SetTag(&HSTRING::from(tag))?;
-        toast.SetGroup(&HSTRING::from(GROUP))?;
+    if let Some(launch) = launch {
+        let root = xml.DocumentElement()?;
+        root.SetAttribute(&HSTRING::from("activationType"), &HSTRING::from("protocol"))?;
+        root.SetAttribute(&HSTRING::from("launch"), &HSTRING::from(launch))?;
     }
-    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?.Show(&toast)
+    let toast = ToastNotification::CreateToastNotification(&xml)?;
+    toast.SetTag(&HSTRING::from(tag))?;
+    toast.SetGroup(&HSTRING::from(GROUP))?;
+    toast.SetSuppressPopup(launch.is_some())?;
+    Ok(toast)
+}
+
+/// Has a click on a toast bring Gerfaut forward. The system keeps the
+/// handler, on screen and in the Action Center: nothing of the toast has
+/// to be held here for a click to be told.
+///
+/// Asking for the front is enough after a click on a banner. After one in
+/// the Action Center the system declines: the window is then lifted above
+/// the others, where it is seen, and the keyboard follows when it is
+/// clicked. The page is told, since it gets no focus to go by.
+#[cfg(windows)]
+fn on_click(
+    toast: &windows::UI::Notifications::ToastNotification,
+    app: &tauri::AppHandle,
+    lift: bool,
+) -> windows::core::Result<()> {
+    use tauri::{Emitter, Manager};
+    use windows::Foundation::TypedEventHandler;
+
+    let app = app.clone();
+    toast.Activated(&TypedEventHandler::new(move |_, _| {
+        crate::show_main_window(&app);
+        if lift && let Some(window) = app.get_webview_window("main") {
+            let _ = window.set_always_on_top(true);
+            let _ = window.set_always_on_top(false);
+            let _ = app.emit(EVENT_RAISED, ());
+        }
+        Ok(())
+    }))?;
+    Ok(())
+}
+
+/// The [`app_id`] of the program that runs.
+#[cfg(windows)]
+fn app_id_of(app: &tauri::AppHandle) -> String {
+    let exe = tauri::utils::platform::current_exe().unwrap_or_default();
+    let exe_dir = exe.parent().unwrap_or(Path::new(""));
+    app_id(exe_dir, &app.config().identifier).to_owned()
+}
+
+/// Whether the system still holds a toast under this tag.
+#[cfg(windows)]
+fn standing(app_id: &str, tag: &str) -> windows::core::Result<bool> {
+    use windows::UI::Notifications::ToastNotificationManager;
+    use windows::core::HSTRING;
+
+    let held = ToastNotificationManager::History()?.GetHistoryWithId(&HSTRING::from(app_id))?;
+    for toast in held {
+        if toast.Tag()? == tag && toast.Group()? == GROUP {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Shows a toast under an AppUserModelID: see [`app_id`].
+#[cfg(windows)]
+fn show(
+    app_id: &str,
+    toast: &windows::UI::Notifications::ToastNotification,
+) -> windows::core::Result<()> {
+    use windows::UI::Notifications::ToastNotificationManager;
+    use windows::core::HSTRING;
+
+    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?.Show(toast)
 }
 
 #[cfg(test)]
@@ -260,10 +465,91 @@ mod tests {
         }
     }
 
-    /// The real thing, on the machine it runs on: a pending notice, then
-    /// its confirmation under the same tag, and the Action Center holds
-    /// one toast for the payment, the confirmation. Posted as PowerShell,
-    /// removed afterwards. Run by hand: `cargo test -- --ignored`.
+    /// Once its banner is over, a toast gives its place to the one that
+    /// stays in the Action Center, and never when a newer notice took the
+    /// place meanwhile: a confirmation is not covered by the pending notice
+    /// it replaced.
+    #[test]
+    fn what_stays_never_covers_a_newer_notice() {
+        let places = Places::default();
+        let post = |tag: &str, shown: Result<bool, ()>| {
+            let mut place = 0;
+            let posted = places.take(tag, |turn| {
+                place = turn;
+                shown
+            });
+            assert_eq!(posted, shown);
+            place
+        };
+        let settles = |tag, turn| places.settle(tag, turn, || ()).is_some();
+        let (pending, other) = (post("aa", Ok(true)), post("bb", Ok(true)));
+        let confirmed = post("aa", Ok(true));
+        assert!(!settles("aa", pending));
+        assert!(settles("aa", confirmed));
+        // One held back, or refused by the system, leaves the one on screen
+        // where it is.
+        for not_shown in [Ok(false), Err(())] {
+            let newer = post("bb", not_shown);
+            assert!(!settles("bb", newer));
+        }
+        assert!(settles("bb", other));
+        // Without a tag of its own, no one's place is taken.
+        assert_ne!(alone(), alone());
+    }
+
+    /// What a click opens is the program that posted the toast, as an
+    /// address, and nothing when there is no path to name.
+    #[test]
+    fn a_click_opens_the_program_itself() {
+        #[cfg(windows)]
+        let (exe, address) = (
+            "C:\\Users\\Zoé B\\AppData\\Local\\Gerfaut\\gerfaut-desktop.exe",
+            "file:///C:/Users/Zo%C3%A9%20B/AppData/Local/Gerfaut/gerfaut-desktop.exe",
+        );
+        #[cfg(not(windows))]
+        let (exe, address) = (
+            "/home/Zoé B/gerfaut-desktop",
+            "file:///home/Zo%C3%A9%20B/gerfaut-desktop",
+        );
+        assert_eq!(launch(Path::new(exe)).as_deref(), Some(address));
+        // The form the system gives the path of a running program in.
+        #[cfg(windows)]
+        assert_eq!(
+            launch(Path::new(&format!(r"\\?\{exe}"))).as_deref(),
+            Some(address)
+        );
+        assert_eq!(launch(Path::new("")), None);
+    }
+
+    /// The banner names nothing to open, and what stays in the Action
+    /// Center asks for its click without a second banner. A wallet name
+    /// full of markup changes neither the text nor the address.
+    #[cfg(windows)]
+    #[test]
+    fn a_toast_asks_for_its_click_and_takes_its_text_as_text() {
+        let name = r#"</text></binding><toast launch="calc:"> & "x""#;
+        let address = "file:///C:/Gerfaut/gerfaut-desktop.exe";
+        for (launch, kind) in [(None, ""), (Some(address), "protocol")] {
+            let toast = toast(name, "Received", "aa", launch).unwrap();
+            assert_eq!(toast.Tag().unwrap(), "aa");
+            assert_eq!(toast.Group().unwrap(), GROUP);
+            assert_eq!(toast.SuppressPopup().unwrap(), launch.is_some());
+            let xml = toast.Content().unwrap();
+            let root = xml.DocumentElement().unwrap();
+            let attribute = |name: &str| root.GetAttribute(&name.into()).unwrap().to_string();
+            assert_eq!(attribute("activationType"), kind);
+            assert_eq!(attribute("launch"), launch.unwrap_or(""));
+            let lines = xml.GetElementsByTagName(&"text".into()).unwrap();
+            assert_eq!(lines.Length().unwrap(), 2);
+            assert_eq!(lines.Item(0).unwrap().InnerText().unwrap(), name);
+        }
+    }
+
+    /// The real thing, on the machine it runs on: a pending notice, its
+    /// confirmation under the same tag, then the toast that stays once the
+    /// banner is over. The Action Center holds one toast for the payment
+    /// at each step, the last one, and none once it is taken away. Posted
+    /// as PowerShell. Run by hand: `cargo test -- --ignored`.
     #[cfg(windows)]
     #[test]
     #[ignore = "posts real toasts on this machine"]
@@ -272,35 +558,39 @@ mod tests {
         use windows::core::HSTRING;
 
         let tag = Tags::default().of(&id("w1", "aa"));
-        show(
-            DEVELOPMENT_APP_ID,
-            "Cold storage",
-            "Received 0.00050000 BTC · pending",
-            Some(&tag),
-        )
-        .unwrap();
-        std::thread::sleep(std::time::Duration::from_secs(2));
-        show(
-            DEVELOPMENT_APP_ID,
-            "Cold storage",
-            "Received 0.00049600 BTC · confirmed",
-            Some(&tag),
-        )
-        .unwrap();
-        std::thread::sleep(std::time::Duration::from_secs(1));
-
         let history = ToastNotificationManager::History().unwrap();
         let app_id = HSTRING::from(DEVELOPMENT_APP_ID);
-        let shown = history.GetHistoryWithId(&app_id).unwrap();
-        let mine: Vec<String> = (0..shown.Size().unwrap())
-            .map(|index| shown.GetAt(index).unwrap())
-            .filter(|toast| toast.Tag().unwrap() == tag.as_str() && toast.Group().unwrap() == GROUP)
-            .map(|toast| toast.Content().unwrap().GetXml().unwrap().to_string())
-            .collect();
+        let post = |body: &str, launch: Option<&str>| {
+            let toast = toast("Cold storage", body, &tag, launch).unwrap();
+            show(DEVELOPMENT_APP_ID, &toast).unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let shown = history.GetHistoryWithId(&app_id).unwrap();
+            shown
+                .into_iter()
+                .filter(|toast| toast.Tag().unwrap() == tag.as_str())
+                .map(|toast| toast.Content().unwrap().GetXml().unwrap().to_string())
+                .collect::<Vec<String>>()
+        };
+        let pending = post("Received 0.00050000 BTC · pending", None);
+        let confirmed = post("Received 0.00049600 BTC · confirmed", None);
+        let kept = post(
+            "Received 0.00049600 BTC · confirmed",
+            Some("file:///C:/g.exe"),
+        );
+        let stood = standing(DEVELOPMENT_APP_ID, &tag).unwrap();
         history
             .RemoveGroupedTagWithId(&HSTRING::from(tag.as_str()), &HSTRING::from(GROUP), &app_id)
             .unwrap();
-        assert_eq!(mine.len(), 1, "{mine:?}");
-        assert!(mine[0].contains("confirmed"), "{}", mine[0]);
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        for (shown, says) in [
+            (pending, "pending"),
+            (confirmed, "confirmed"),
+            (kept, "g.exe"),
+        ] {
+            assert_eq!(shown.len(), 1, "{shown:?}");
+            assert!(shown[0].contains(says), "{}", shown[0]);
+        }
+        assert!(stood);
+        assert!(!standing(DEVELOPMENT_APP_ID, &tag).unwrap());
     }
 }

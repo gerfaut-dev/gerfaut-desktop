@@ -106,6 +106,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When a restore fails after you closed its window, a message says that the backup was not restored.
 - One block before a path opens, the Policy page no longer says that 100% of the wait is over. It stops at 99% until the path is open.
 - On a path that mixes a delay and a fixed date, the Policy page measures the wait that decides when the next coin opens. It could give the share of another one.
+- On Windows, clicking a notification from Gerfaut brings its window back, even from the notification center, as long as Gerfaut has not been closed since. It used to close the notification and do nothing else.
 
 ### Security
 

@@ -180,6 +180,9 @@ pub(crate) struct LiveAlerts {
     /// The tags this run posts its toasts under.
     #[cfg(windows)]
     pub(crate) tags: crate::toast::Tags,
+    /// The last one shown under each tag.
+    #[cfg(windows)]
+    pub(crate) places: crate::toast::Places,
 }
 
 impl LiveAlerts {
@@ -192,8 +195,8 @@ impl LiveAlerts {
     /// Forgets everything the app keeps in memory about a wallet that
     /// was removed: the transactions held for its sync, and on Linux
     /// the notices it posted, which are closed on the notification
-    /// server. On Windows and macOS nothing posted can be taken back,
-    /// and the notices already in the system's list stay there.
+    /// server. On Windows and macOS nothing posted is taken back, and the
+    /// notices already in the system's list stay there, with their text.
     pub(crate) fn forget_wallet(&self, wallet_id: &str) {
         self.announcer().forget_wallet(wallet_id);
         #[cfg(target_os = "linux")]
@@ -209,8 +212,8 @@ impl LiveAlerts {
 }
 
 impl LiveAlerts {
-    /// Follows what the window does with the amounts: hidden, no notice
-    /// tells one from now on, and those that did leave the screen.
+    /// Follows what the window does with the amounts: hidden, no new notice
+    /// tells one from now on, and on Linux those that did leave the screen.
     pub(crate) fn hide_amounts(&self, hidden: bool) {
         // First, so that a notice being posted meanwhile sees it, or is
         // seen by the closing.
@@ -487,7 +490,8 @@ pub(crate) fn opening_posted(app: &tauri::AppHandle, notice: &Notice) {
 /// [`crate::toast`].
 #[cfg(windows)]
 pub(crate) fn post(app: &tauri::AppHandle, notice: &Notice) -> Result<(), String> {
-    crate::toast::post(app, notice)
+    crate::toast::post(app, notice);
+    Ok(())
 }
 
 /// Posts to the notification server directly, through notify-rust, the

@@ -6,9 +6,9 @@
 //! and the core lets each version through once.
 //!
 //! It offers nothing to press. A click brings Gerfaut forward where the
-//! system passes it on, and it is that return that opens the window with
-//! what is new. On macOS, and on a Linux desktop that passes no click,
-//! coming back by hand does the same.
+//! system passes it on, on Windows and on most Linux desktops, and it is
+//! that return that opens the window with what is new. On macOS, and on a
+//! Linux desktop that passes no click, coming back by hand does the same.
 
 use crate::{AppState, CommandResult};
 

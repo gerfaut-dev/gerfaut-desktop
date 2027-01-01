@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { Download, FlaskConical } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useUi } from "../state/store";
@@ -10,9 +11,14 @@ import { Modal } from "./Modal";
 
 /** How long the click that brings Gerfaut back to the front may take to
     reach the page, just after the focus. It is no answer to the window of
-    a version: the version waits that long to open, and one already open,
-    left to read how to check the file, is not closed by it. */
+    a version: after a focus, the version waits that long to open, and one
+    already open, left to read how to check the file, is not closed by it. */
 export const AFTER_THE_CLICK_MS = 300;
+
+/** Said by the Rust side when a click on a notification brought the window
+    above the others without the keyboard, as Windows does from its
+    notification center: the page gets no focus then. */
+export const RAISED = "window://raised";
 
 /** Says once that a newer Gerfaut is out, and what is new in it.
  *
@@ -42,9 +48,13 @@ export function UpdateWindow() {
       coming = setTimeout(visit, AFTER_THE_CLICK_MS);
     };
     window.addEventListener("focus", back);
+    const raised = listen(RAISED, visit).catch(() => undefined);
     return () => {
       clearTimeout(coming);
       window.removeEventListener("focus", back);
+      // A listener that cannot be removed, because the bridge is already
+      // gone, is a listener nobody will call.
+      void raised.then((stop) => stop?.()).catch(() => {});
     };
   }, [home, visit]);
 
