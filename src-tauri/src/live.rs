@@ -35,7 +35,7 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gerfaut_core::live::notice::{Context, Held, Notice, NoticeKind};
+use gerfaut_core::live::notice::{Context, Held, Notice};
 use gerfaut_core::live::{LiveEvent, LiveEvents};
 use gerfaut_core::wallet::meta::WalletMeta;
 use gerfaut_core::wallet::snapshot::SyncReport;
@@ -47,7 +47,7 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 #[cfg(target_os = "linux")]
-use gerfaut_core::live::notice::NoticeId;
+use gerfaut_core::live::notice::{NoticeId, NoticeKind};
 
 use crate::{AppState, CommandError, CommandResult};
 
