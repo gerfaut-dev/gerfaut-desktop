@@ -95,12 +95,9 @@ pub(crate) fn open(app: &tauri::App) -> tauri::Result<()> {
 }
 
 /// Moves the window off the taskbar and the edges of its screen, when the
-/// system opened a part of it there. A window a shortcut opens minimized or
-/// maximized stays as it was asked for: to move it would undo that.
+/// system opened a part of it there. One a shortcut asks to open maximized
+/// says it is for a moment, then is not: it is moved like any other.
 fn bring_inside(window: &WebviewWindow) -> tauri::Result<()> {
-    if window.is_minimized()? || window.is_maximized()? {
-        return Ok(());
-    }
     let Some(screen) = window.current_monitor()? else {
         return Ok(());
     };
