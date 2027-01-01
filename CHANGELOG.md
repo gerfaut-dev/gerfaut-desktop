@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
 
 - When a new version is out, a window opens on the Overview with what is new in it, in one to five lines, and a "Download" button. It opens once for each version, when you unlock Gerfaut or come back to it, never over a page where you are doing something else. It takes the place of the strip above the page. The lines are signed with the key of the releases: if the signature is missing or wrong, the window gives the version number alone. "Verify your download", under them, opens the page that says how to check the file.
