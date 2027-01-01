@@ -34,6 +34,11 @@
 //! other takes its place in the Action Center without a banner or a
 //! sound. While the Action Center is open over a banner that has not gone
 //! yet, the plain one is still there, and a click on it is not told.
+//!
+//! Hiding the amounts takes back the toasts that tell one, and removing a
+//! wallet takes back its own, from the screen and from the Action Center.
+//! The system keeps the words of a toast with it, so those of an earlier
+//! run go too, and nothing more is written down for it.
 
 use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
@@ -41,7 +46,8 @@ use std::hash::BuildHasher;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use gerfaut_core::live::notice::{Notice, NoticeId, NoticeKind};
+use gerfaut_core::live::notice::{APP_TITLE, Notice, NoticeId, NoticeKind, safe_title};
+use gerfaut_core::wallet::meta::WalletMeta;
 
 /// The group every notice with a tag is posted in. A toast is known by
 /// its tag and its group together.
@@ -97,25 +103,41 @@ fn alone() -> String {
     format!("{:016x}", RandomState::new().hash_one(()))
 }
 
-/// The turn of the last toast shown under each tag, so that the one put in
-/// the Action Center for a banner that is over never covers a newer notice.
+/// The last toast shown under a tag.
+#[derive(Debug)]
+struct Place {
+    /// How many were shown under the tag before it.
+    turn: u64,
+    /// The wallet it is about.
+    wallet_id: Option<String>,
+}
+
+/// The last toast this run showed under each tag, so that the one put in
+/// the Action Center for a banner that is over never covers a newer notice,
+/// and that a removed wallet takes its own along.
 #[derive(Debug, Default)]
-pub(crate) struct Places(Mutex<HashMap<String, u64>>);
+pub(crate) struct Places(Mutex<HashMap<String, Place>>);
 
 impl Places {
-    fn turns(&self) -> MutexGuard<'_, HashMap<String, u64>> {
+    fn places(&self) -> MutexGuard<'_, HashMap<String, Place>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Posts a toast under a tag, with the turn [`settle`](Self::settle)
     /// asks for. One is posted at a time, or the order kept here would not
     /// be theirs. One that was not shown takes no one's place.
-    fn take<E>(&self, tag: &str, post: impl FnOnce(u64) -> Result<bool, E>) -> Result<bool, E> {
-        let mut turns = self.turns();
-        let turn = turns.get(tag).map_or(0, |last| last + 1);
+    fn take<E>(
+        &self,
+        tag: &str,
+        wallet_id: Option<&str>,
+        post: impl FnOnce(u64) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        let mut places = self.places();
+        let turn = places.get(tag).map_or(0, |last| last.turn + 1);
         let shown = post(turn)?;
         if shown {
-            turns.insert(tag.to_owned(), turn);
+            let wallet_id = wallet_id.map(str::to_owned);
+            places.insert(tag.to_owned(), Place { turn, wallet_id });
         }
         Ok(shown)
     }
@@ -123,9 +145,53 @@ impl Places {
     /// Posts what takes over from the toast of that turn, while no later
     /// one was shown under its tag.
     fn settle<T>(&self, tag: &str, turn: u64, post: impl FnOnce() -> T) -> Option<T> {
-        let turns = self.turns();
-        (turns.get(tag) == Some(&turn)).then(post)
+        let places = self.places();
+        (places.get(tag).map(|last| last.turn) == Some(turn)).then(post)
     }
+
+    /// Has the toasts that tell an amount taken back, whichever run posted
+    /// them. None is posted meanwhile, as for [`take`](Self::take).
+    fn withdraw_amounts<T>(&self, take_back: impl FnOnce(&dyn Fn(&Words) -> bool) -> T) -> T {
+        let _places = self.places();
+        take_back(&|toast| crate::live::tells_amount(&toast.body))
+    }
+
+    /// Has the toasts of a removed wallet taken back, and forgets them:
+    /// those this run posted for it, and those of an earlier run under the
+    /// `title` that is its alone, when it has one.
+    fn withdraw_wallet<T>(
+        &self,
+        wallet_id: &str,
+        title: Option<&str>,
+        take_back: impl FnOnce(&dyn Fn(&Words) -> bool) -> T,
+    ) -> T {
+        let mut places = self.places();
+        let taken = take_back(&|toast| match places.get(&toast.tag) {
+            Some(place) => place.wallet_id.as_deref() == Some(wallet_id),
+            None => title == Some(toast.title.as_str()),
+        });
+        places.retain(|_, place| place.wallet_id.as_deref() != Some(wallet_id));
+        taken
+    }
+}
+
+/// A toast the system holds, as far as taking it back goes.
+#[derive(Debug)]
+struct Words {
+    tag: String,
+    title: String,
+    body: String,
+}
+
+/// The title that only the notices of this wallet carry. None when another
+/// wallet goes by the same name, or when it reads like the app's own, which
+/// every notice posted behind the lock carries.
+fn title_alone(wallet_id: &str, wallets: &[WalletMeta]) -> Option<String> {
+    let title = safe_title(&wallets.iter().find(|wallet| wallet.id == wallet_id)?.name);
+    let shared = wallets
+        .iter()
+        .any(|other| other.id != wallet_id && safe_title(&other.name) == title);
+    (!shared && title != APP_TITLE).then_some(title)
 }
 
 /// The AppUserModelID to post under. The installer gives the Start menu
@@ -160,7 +226,8 @@ pub(crate) fn post(app: &tauri::AppHandle, notice: &Notice) {
     let notice = notice.clone();
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        match raise(&app, &notice.title, &notice.body, tag.as_deref()) {
+        let wallet_id = notice.wallet_id.as_deref();
+        match raise(&app, &notice.title, &notice.body, tag.as_deref(), wallet_id) {
             Ok(true) => crate::live::opening_posted(&app, &notice),
             Ok(false) => {}
             Err(error) => eprintln!("gerfaut: a notice was not posted: {error}"),
@@ -174,27 +241,28 @@ pub(crate) fn post(app: &tauri::AppHandle, notice: &Notice) {
 pub(crate) fn post_update(app: &tauri::AppHandle, title: String, body: &'static str) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if let Err(error) = raise(&app, &title, body, Some("update")) {
+        if let Err(error) = raise(&app, &title, body, Some("update"), None) {
             eprintln!("gerfaut: the new version was not notified: {error}");
         }
     });
 }
 
 /// Shows a toast whose click brings Gerfaut forward. False when the amount
-/// it tells is hidden by now: nothing here takes a toast back, so that is
-/// asked last.
+/// it tells is hidden by now. That is asked once no other can be posted or
+/// taken back: amounts hidden after it take this one back.
 #[cfg(windows)]
 fn raise(
     app: &tauri::AppHandle,
     title: &str,
     body: &str,
     tag: Option<&str>,
+    wallet_id: Option<&str>,
 ) -> windows::core::Result<bool> {
     use tauri::Manager;
 
     let live = &app.state::<crate::AppState>().live;
     let tag = &tag.map_or_else(alone, str::to_owned);
-    live.places.take(tag, |turn| {
+    live.places.take(tag, wallet_id, |turn| {
         if live.withholds(body) {
             return Ok(false);
         }
@@ -242,8 +310,8 @@ fn banner(
 /// Puts the toast that hears a click in the Action Center in the place of
 /// the plain one, if that one is still there. The system also calls a
 /// banner over after its toast was clicked or cleared in the Action
-/// Center, and what the person took away must not come back. It says what
-/// the plain one says already, amounts hidden since or not.
+/// Center, and what the person took away must not come back, nor what
+/// [`withdraw`] did. It says what the plain one says already.
 #[cfg(windows)]
 fn keep(
     app: &tauri::AppHandle,
@@ -255,8 +323,13 @@ fn keep(
     use tauri::Manager;
 
     let app_id = app_id_of(app);
-    let places = &app.state::<crate::AppState>().live.places;
-    let posted = places.settle(tag, turn, || {
+    let live = &app.state::<crate::AppState>().live;
+    let posted = live.places.settle(tag, turn, || {
+        // Hidden since, whatever became of the plain one: its amount is not
+        // told again.
+        if live.withholds(body) {
+            return take_back(&app_id, &|toast| toast.tag == tag);
+        }
         if !standing(&app_id, tag)? {
             return Ok(());
         }
@@ -348,16 +421,87 @@ fn app_id_of(app: &tauri::AppHandle) -> String {
 /// Whether the system still holds a toast under this tag.
 #[cfg(windows)]
 fn standing(app_id: &str, tag: &str) -> windows::core::Result<bool> {
+    Ok(held(app_id)?.iter().any(|toast| toast.tag == tag))
+}
+
+/// The toasts of [`GROUP`] the system holds, on screen or in the Action
+/// Center. One that cannot be read is left out, and the others are not.
+#[cfg(windows)]
+fn held(app_id: &str) -> windows::core::Result<Vec<Words>> {
+    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+    use windows::core::HSTRING;
+
+    let read = |toast: ToastNotification| -> windows::core::Result<Words> {
+        let lines = toast
+            .Content()?
+            .GetElementsByTagName(&HSTRING::from("text"))?;
+        Ok(Words {
+            tag: toast.Tag()?.to_string(),
+            title: lines.Item(0)?.InnerText()?.to_string(),
+            body: lines.Item(1)?.InnerText()?.to_string(),
+        })
+    };
+    let history = ToastNotificationManager::History()?;
+    let held = history.GetHistoryWithId(&HSTRING::from(app_id))?;
+    Ok(held
+        .into_iter()
+        .filter(|toast| toast.Group().is_ok_and(|group| group == GROUP))
+        .filter_map(|toast| read(toast).ok())
+        .collect())
+}
+
+/// Takes back the toasts that tell an amount, the amounts being hidden now.
+#[cfg(windows)]
+pub(crate) fn withdraw_amounts(app: &tauri::AppHandle) {
+    withdraw(app, |places, app_id| {
+        places.withdraw_amounts(|gone| take_back(app_id, gone))
+    });
+}
+
+/// Takes back the toasts of a wallet that was removed, `wallets` being those
+/// there were before.
+#[cfg(windows)]
+pub(crate) fn withdraw_wallet(app: &tauri::AppHandle, wallet_id: &str, wallets: &[WalletMeta]) {
+    let title = title_alone(wallet_id, wallets);
+    let wallet_id = wallet_id.to_owned();
+    withdraw(app, move |places, app_id| {
+        places.withdraw_wallet(&wallet_id, title.as_deref(), |gone| take_back(app_id, gone))
+    });
+}
+
+/// Runs a withdrawal on a thread of its own: the system is never waited for
+/// by the caller.
+#[cfg(windows)]
+fn withdraw(
+    app: &tauri::AppHandle,
+    run: impl FnOnce(&Places, &str) -> windows::core::Result<()> + Send + 'static,
+) {
+    use tauri::Manager;
+
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let places = &app.state::<crate::AppState>().live.places;
+        if let Err(error) = run(places, &app_id_of(&app)) {
+            eprintln!("gerfaut: a notification was not taken back: {error}");
+        }
+    });
+}
+
+/// Removes the toasts that `gone` picks, from the screen and from the Action
+/// Center. One the system will not remove does not keep the others.
+#[cfg(windows)]
+fn take_back(app_id: &str, gone: &dyn Fn(&Words) -> bool) -> windows::core::Result<()> {
     use windows::UI::Notifications::ToastNotificationManager;
     use windows::core::HSTRING;
 
-    let held = ToastNotificationManager::History()?.GetHistoryWithId(&HSTRING::from(app_id))?;
-    for toast in held {
-        if toast.Tag()? == tag && toast.Group()? == GROUP {
-            return Ok(true);
-        }
+    let history = ToastNotificationManager::History()?;
+    let (group, app) = (HSTRING::from(GROUP), HSTRING::from(app_id));
+    let mut result = Ok(());
+    for toast in held(app_id)?.iter().filter(|toast| gone(toast)) {
+        let removed = history.RemoveGroupedTagWithId(&HSTRING::from(&toast.tag), &group, &app);
+        result = result.and(removed);
     }
-    Ok(false)
+    result
 }
 
 /// Shows a toast under an AppUserModelID: see [`app_id`].
@@ -474,7 +618,7 @@ mod tests {
         let places = Places::default();
         let post = |tag: &str, shown: Result<bool, ()>| {
             let mut place = 0;
-            let posted = places.take(tag, |turn| {
+            let posted = places.take(tag, None, |turn| {
                 place = turn;
                 shown
             });
@@ -495,6 +639,97 @@ mod tests {
         assert!(settles("bb", other));
         // Without a tag of its own, no one's place is taken.
         assert_ne!(alone(), alone());
+    }
+
+    /// Those of `toasts` a withdrawal picks, by tag.
+    fn picked(toasts: &[Words], gone: &dyn Fn(&Words) -> bool) -> Vec<String> {
+        let gone = toasts.iter().filter(|toast| gone(toast));
+        gone.map(|toast| toast.tag.clone()).collect()
+    }
+
+    fn words(tag: &str, title: &str, body: &str) -> Words {
+        let [tag, title, body] = [tag, title, body].map(str::to_owned);
+        Words { tag, title, body }
+    }
+
+    /// Hiding the amounts takes back every toast that tells one, those an
+    /// earlier run posted too, and leaves the rest: a payment said without
+    /// its amount, a timelock, a new version, and a wallet merely named
+    /// like an amount.
+    #[test]
+    fn hiding_the_amounts_takes_back_the_toasts_that_tell_one() {
+        let toasts = [
+            words(
+                "a",
+                "Savings",
+                "Received 0.00\u{202f}150\u{202f}000 BTC · pending",
+            ),
+            words("b", "Savings", "150 sats left this wallet · confirmed"),
+            words("c", "Gerfaut", "New transaction · pending"),
+            words("d", "Savings", "Recovery opens in about 12 days"),
+            words("e", "My 2 BTC", "3 more transactions"),
+            words("update", "Gerfaut 0.2.0 is available", "Open Gerfaut"),
+        ];
+        let places = Places::default();
+        places.take("b", Some("w1"), |_| Ok::<_, ()>(true)).unwrap();
+        let gone = places.withdraw_amounts(|gone| picked(&toasts, gone));
+        assert_eq!(gone, ["a", "b"]);
+    }
+
+    /// A removed wallet takes its toasts along, whatever they say: its
+    /// payments, its timelocks, the line that counts the rest, one posted
+    /// behind the lock, and those an earlier run left under its name. Not
+    /// those of a wallet that took the same name since, and its banners
+    /// still on screen leave nothing behind them.
+    #[test]
+    fn a_removed_wallet_takes_its_toasts_along_and_no_others() {
+        let places = Places::default();
+        let posted = [
+            ("payment", Some("w1")),
+            ("timelock", Some("w1")),
+            ("locked", Some("w1")),
+            ("other", Some("w2")),
+            ("update", None),
+        ];
+        for (tag, wallet_id) in posted {
+            places.take(tag, wallet_id, |_| Ok::<_, ()>(true)).unwrap();
+        }
+        let toasts = [
+            words("payment", "Savings", "Received 150 sats · pending"),
+            words("timelock", "Savings", "Recovery is open"),
+            words("locked", "Gerfaut", "New transaction · pending"),
+            words("other", "Savings", "Received 150 sats · pending"),
+            words("update", "Gerfaut 0.2.0 is available", "Open Gerfaut"),
+            words("earlier", "Savings", "Transaction confirmed"),
+            words("earlier too", "Daily", "Transaction confirmed"),
+        ];
+        let remove = |title| places.withdraw_wallet("w1", title, |gone| picked(&toasts, gone));
+        assert_eq!(
+            remove(Some("Savings")),
+            ["payment", "timelock", "locked", "earlier"]
+        );
+        assert!(places.settle("payment", 0, || ()).is_none());
+        assert!(places.settle("other", 0, || ()).is_some());
+    }
+
+    /// The name a wallet was notified under tells its toasts of an earlier
+    /// run apart, unless another wallet has it, or the app.
+    #[test]
+    fn a_name_names_one_wallet_or_none() {
+        let wallets = [
+            ("w1", "Savings"),
+            ("w2", "Daily "),
+            ("w3", "Daily"),
+            ("w4", "Gerfaut"),
+        ]
+        .map(|(id, name)| WalletMeta {
+            name: name.to_owned(),
+            ..crate::live::tests::wallet_synced(id, None)
+        });
+        assert_eq!(title_alone("w1", &wallets).as_deref(), Some("Savings"));
+        for none in ["w2", "w3", "w4", "gone"] {
+            assert_eq!(title_alone(none, &wallets), None, "{none}");
+        }
     }
 
     /// What a click opens is the program that posted the toast, as an
@@ -592,5 +827,40 @@ mod tests {
         }
         assert!(stood);
         assert!(!standing(DEVELOPMENT_APP_ID, &tag).unwrap());
+    }
+
+    /// The real thing: of the toasts the system holds, the amounts being
+    /// hidden takes the one that tells one, then the removal of a wallet
+    /// takes its own, and the last one stays. Nothing of it was noted here,
+    /// as for the toasts of an earlier run. Run by hand, as above.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "posts real toasts on this machine"]
+    fn the_system_gives_back_the_toasts_it_is_asked_for() {
+        let places = Places::default();
+        let tags = [alone(), alone(), alone()];
+        let said = [
+            ("Savings", "Received 150 sats · pending"),
+            ("Savings", "Recovery is open"),
+            ("Daily", "Transaction confirmed"),
+        ];
+        for (tag, (title, body)) in tags.iter().zip(said) {
+            show(DEVELOPMENT_APP_ID, &toast(title, body, tag, None).unwrap()).unwrap();
+        }
+        let stand = || {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            tags.each_ref()
+                .map(|tag| standing(DEVELOPMENT_APP_ID, tag).unwrap())
+        };
+        let take = |gone: &dyn Fn(&Words) -> bool| take_back(DEVELOPMENT_APP_ID, gone).unwrap();
+        let posted = stand();
+        places.withdraw_amounts(take);
+        let hidden = stand();
+        places.withdraw_wallet("w1", Some("Savings"), take);
+        let removed = stand();
+        take(&|toast| toast.tag == tags[2]);
+        assert_eq!(posted, [true, true, true]);
+        assert_eq!(hidden, [false, true, true]);
+        assert_eq!(removed, [false, false, true]);
     }
 }

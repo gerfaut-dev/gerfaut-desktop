@@ -589,12 +589,17 @@ async fn rename_wallet(
 }
 
 #[tauri::command]
-async fn remove_wallet(state: tauri::State<'_, AppState>, id: String) -> CommandResult<()> {
+async fn remove_wallet(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> CommandResult<()> {
     state.unlocked()?;
+    let wallets = state.manager.list_wallets(None).await;
     state.manager.remove_wallet(&id).await?;
     // The core purged the vault; what the app keeps in memory for the
-    // wallet goes with it.
-    state.live.forget_wallet(&id);
+    // wallet goes with it, and what it posted about it.
+    live::forget_wallet(&app, &id, &wallets);
     Ok(())
 }
 
@@ -864,7 +869,7 @@ async fn set_preferences(
     // Before the write, which the vault may refuse: the window hides the
     // amounts all the same, and so do the notifications.
     if let Some(masked) = change.masked {
-        state.live.hide_amounts(masked);
+        live::hide_amounts(&app, masked);
     }
     let stored = state.manager.set_preferences(change).await?;
     if change.notify_new_tx.is_some() {

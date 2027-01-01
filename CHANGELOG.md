@@ -107,6 +107,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - One block before a path opens, the Policy page no longer says that 100% of the wait is over. It stops at 99% until the path is open.
 - On a path that mixes a delay and a fixed date, the Policy page measures the wait that decides when the next coin opens. It could give the share of another one.
 - On Windows, clicking a notification from Gerfaut brings its window back, even from the notification center, as long as Gerfaut has not been closed since. It used to close the notification and do nothing else.
+- On Windows, hiding the amounts takes every notification that gives one out of the notification center, and removing a wallet takes out its own. One from before Gerfaut was last opened goes too, unless the wallet has changed name since or shares it with another. They used to stay there with the amount and the name of the wallet.
 
 ### Security
 
